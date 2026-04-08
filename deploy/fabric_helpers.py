@@ -147,17 +147,24 @@ def create_item(
     api_base: str = "https://api.fabric.microsoft.com/v1",
     definition_format: str | None = None,
     description: str | None = None,
+    skip_inline_definition: bool = False,
 ) -> dict:
-    """Create a new Fabric item with the given definition."""
+    """Create a new Fabric item with the given definition.
+    
+    Args:
+        skip_inline_definition: If True, create without definition (then call update_item_definition).
+                               Required for OperationsAgent which doesn't accept inline definition.
+    """
     url = f"{api_base}/workspaces/{workspace_id}/items"
-    definition = {"parts": definition_parts}
-    if definition_format:
-        definition["format"] = definition_format
     body = {
         "type": item_type,
         "displayName": display_name,
-        "definition": definition
     }
+    if not skip_inline_definition:
+        definition = {"parts": definition_parts}
+        if definition_format:
+            definition["format"] = definition_format
+        body["definition"] = definition
     if description:
         body["description"] = description
     return fabric_post(url, body, headers)
@@ -201,8 +208,14 @@ def create_or_update_item(
     api_base: str = "https://api.fabric.microsoft.com/v1",
     definition_format: str | None = None,
     description: str | None = None,
+    skip_inline_definition: bool = False,
 ) -> tuple[str, bool]:
-    """Create or update a Fabric item with idempotent semantics."""
+    """Create or update a Fabric item with idempotent semantics.
+    
+    Args:
+        skip_inline_definition: If True, create item first then update definition.
+                               Required for OperationsAgent which doesn't accept inline definition.
+    """
     existing = find_item_by_name(workspace_id, item_type, display_name, headers, api_base)
     
     if existing:
@@ -212,8 +225,17 @@ def create_or_update_item(
         return item_id, False
     else:
         print(f"Creating new {item_type}: {display_name}")
-        result = create_item(workspace_id, item_type, display_name, definition_parts, headers, api_base, definition_format, description)
+        result = create_item(
+            workspace_id, item_type, display_name, definition_parts, headers, 
+            api_base, definition_format, description, skip_inline_definition
+        )
         item_id = result.get("id", "")
+        
+        # For items that don't support inline definition, update after create
+        if skip_inline_definition and item_id:
+            print(f"Updating definition for {display_name} ({item_id})")
+            update_item_definition(workspace_id, item_id, definition_parts, headers, api_base, definition_format)
+        
         return item_id, True
 
 

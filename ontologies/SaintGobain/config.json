@@ -29,7 +29,7 @@
     },
     "apiBase": "https://api.fabric.microsoft.com/v1",
     "operationsAgent": {
-        "id": "2c643d3a-5c23-4050-8acb-51e74963223f",
+        "id": "f1ab8f5f-d541-40fd-8eb9-a7b239041905",
         "displayName": "SG-OperationsAgent",
         "powerAutomateConnectionString": null,
         "shouldRun": true,
