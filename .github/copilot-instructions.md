@@ -1,8 +1,10 @@
 ﻿# Ontology-Manuf Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-04-03
+Auto-generated from all feature plans. Last updated: 2026-04-08
 
 ## Active Technologies
+- Python 3.11+ (primary), PowerShell 7+ (orchestration) + `azure-ai-projects` (Foundry Agent SDK), `azure-identity` (DefaultAzureCredential), Fabric REST API (`/workspaces/`, `/items/`, KQL Management API), Ontology GQL API (002-operations-agent)
+- Fabric Eventhouse/KQL (read — anomaly source), Fabric Lakehouse (write — `FACT_INCIDENTS` Delta table) (002-operations-agent)
 
 - PowerShell 7+, Python 3.11+ + Microsoft Fabric REST API, `az cli`, `azure-identity`, Fabric Lakehouse API, KQL Management API, Ontology API, Data Agent API (main)
 
@@ -28,12 +30,11 @@ python deploy/deploy_data_agent.py; python deploy/ingest_sample_telemetry.py; py
 PowerShell 7+, Python 3.11+: Follow standard conventions. Use DefaultAzureCredential for auth. No single quotes in KQL inline ingest CSV values.
 
 ## Recent Changes
+- 002-operations-agent: Added Python 3.11+ (primary), PowerShell 7+ (orchestration) + `azure-ai-projects` (Foundry Agent SDK), `azure-identity` (DefaultAzureCredential), Fabric REST API (`/workspaces/`, `/items/`, KQL Management API), Ontology GQL API
 
 - main: Ontology-only Data Agent with comprehensive GQL + time-series instructions
 - main: Sample telemetry ingestion (24h, no embedded quotes in KQL values)
-- main: Added PowerShell 7+, Python 3.11+ + Microsoft Fabric REST API, `az cli`, Fabric Lakehouse API, KQL Management API, Ontology API, Data Agent API
 
-- main: Added PowerShell 7+, Python 3.11+ + Microsoft Fabric REST API, `az cli`, Fabric Lakehouse API, KQL Management API, Ontology API
 
 <!-- MANUAL ADDITIONS START -->
 <!-- MANUAL ADDITIONS END -->
