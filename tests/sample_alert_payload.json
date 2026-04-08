@@ -1,0 +1,9 @@
+{
+    "_comment": "Sample alert payload for manual testing in Power Automate",
+    "_usage": "Copy this JSON and paste into Power Automate's test runner to validate the flow",
+    "EquipmentId": "SG-EQ-003",
+    "AnomalyType": "temperature_exceedance",
+    "Value": 1180,
+    "Threshold": 1100,
+    "Severity": "critical"
+}

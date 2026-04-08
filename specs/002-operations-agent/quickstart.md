@@ -142,8 +142,33 @@ This step **cannot be fully automated** — it requires interactive setup in the
 
 ### 6d. (Optional) Add Follow-Up Actions
 
-- **Post to Teams**: Add a "Post message in a chat or channel" action with the Foundry Agent's response
-- **Log incident**: Add an HTTP action to write the incident to the Lakehouse `FACT_INCIDENTS` table via the Fabric Lakehouse API
+#### Post to Teams
+
+Add a "Post message in a chat or channel" action:
+- Team: Select your operations team
+- Channel: Select the alerts channel
+- Message: Use `body('HTTP')['output'][0]['content'][0]['text']` to get the Foundry Agent's response
+
+#### Log Incident to FACT_INCIDENTS Table
+
+The Foundry Agent includes a structured JSON block in its response that can be parsed and written to the Lakehouse.
+
+1. Add a **Parse JSON** action after the HTTP action:
+   - Content: `body('HTTP')['output'][0]['content'][0]['text']`
+   - Use "Generate from sample" with the Incident Record JSON schema
+
+2. Add an **HTTP** action to call the Lakehouse SQL endpoint:
+   - Method: `POST`
+   - URI: `https://{your-lakehouse-sql-endpoint}/v1.0/myorg/{workspace-id}/lakehouses/{lakehouse-id}/query`
+   - Authentication: Azure AD → Resource: `https://api.fabric.microsoft.com`
+   - Body:
+   ```json
+   {
+     "query": "INSERT INTO FACT_INCIDENTS (IncidentId, Timestamp, AnomalyType, Severity, EquipmentId, PlantId, LineId, TriggeringValue, Threshold, AgentAnalysis, RootCauseHypothesis, RecommendedActions, IncidentSummary, KBReferences, AdjustedSeverity) VALUES ('@{body('Parse_JSON')?['incidentId']}', '@{body('Parse_JSON')?['timestamp']}', '@{body('Parse_JSON')?['anomalyType']}', '@{body('Parse_JSON')?['severity']}', '@{body('Parse_JSON')?['equipmentId']}', '@{body('Parse_JSON')?['plantId']}', '@{body('Parse_JSON')?['lineId']}', @{body('Parse_JSON')?['triggeringValue']}, @{body('Parse_JSON')?['threshold']}, '@{body('Parse_JSON')?['agentAnalysis']}', '@{body('Parse_JSON')?['rootCauseHypothesis']}', '@{join(body('Parse_JSON')?['recommendedActions'], '; ')}', '@{body('Parse_JSON')?['incidentSummary']}', '@{join(body('Parse_JSON')?['kbReferences'], ', ')}', '@{body('Parse_JSON')?['adjustedSeverity']}')"
+   }
+   ```
+
+**Note**: Before using this action, create the FACT_INCIDENTS table in the Lakehouse using the schema in `ontologies/SaintGobain/kql/create-incidents-table.sql`.
 
 ### 6e. Save and Test
 

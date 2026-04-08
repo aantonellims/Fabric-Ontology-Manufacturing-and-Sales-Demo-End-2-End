@@ -27,5 +27,27 @@
         "id": "9af46896-b4ae-4114-8b3e-9ff837fdc18a",
         "name": "SG-Manufacturing"
     },
-    "apiBase": "https://api.fabric.microsoft.com/v1"
+    "apiBase": "https://api.fabric.microsoft.com/v1",
+    "operationsAgent": {
+        "id": null,
+        "displayName": "SG-OperationsAgent",
+        "powerAutomateConnectionString": null,
+        "shouldRun": true,
+        "recipientUserId": null,
+        "thresholds": {
+            "temperature_max": 1100,
+            "downtime_max_minutes": 150,
+            "oee_min": 0.75,
+            "yield_min": 0.85,
+            "fault_statuses": ["Fault", "Maintenance"]
+        }
+    },
+    "foundryAgent": {
+        "projectEndpoint": null,
+        "agentId": null,
+        "agentName": "SG-FoundryAgent",
+        "model": "gpt-4o",
+        "fabricConnectionId": null,
+        "vectorStoreId": null
+    }
 }

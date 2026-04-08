@@ -146,6 +146,74 @@ python tools/validate_deployment.py
 
 ---
 
+## 🤖 Operations Agent (Feature 002)
+
+An intelligent monitoring pipeline that detects anomalies in KQL telemetry and triggers AI-powered analysis.
+
+### Architecture: Three-Tier Agentic Pipeline
+
+```
+KQL Telemetry → Fabric Operations Agent → Power Automate → Foundry Agent → Structured Response
+                (monitors anomalies)      (bridges)        (AI analysis)   (actions + context)
+                     ↓
+              Teams Notification
+```
+
+| Tier | Component | Purpose |
+|------|-----------|---------|
+| 1 | **Fabric Operations Agent** | Monitors KQL tables, detects 5 anomaly types, triggers actions |
+| 2 | **Power Automate** | Bridges Operations Agent to Foundry via HTTP POST |
+| 3 | **Foundry Agent** | AI analysis with Data Agent (ontology) + file_search (KB articles) |
+
+### Anomaly Types Detected
+
+| Type | Threshold | Description |
+|------|-----------|-------------|
+| `temperature_exceedance` | > 1100°C | Furnace/process temperature alerts |
+| `excessive_downtime` | > 150 min | Equipment non-operating duration |
+| `oee_below_target` | < 75% | Overall equipment effectiveness |
+| `yield_below_target` | < 85% | Production quality (1 - DefectRate) |
+| `equipment_fault` | Status = Fault/Maintenance | Equipment status alerts |
+
+### Deploy Operations Agent
+
+**Prerequisite**: Complete 001-ontology-e2e deployment first (Data Agent must be published).
+
+```powershell
+# Deploy Foundry Agent + Operations Agent
+.\deploy\Deploy-OperationsAgent.ps1 -OntologyPath "ontologies/SaintGobain"
+
+# Or deploy individually:
+python deploy/deploy_foundry_agent.py   # Tier 3: Foundry Agent with KB articles
+python deploy/deploy_operations_agent.py  # Tier 1: Fabric Operations Agent
+```
+
+**Manual steps** (cannot be automated):
+1. Publish the Fabric Data Agent (Fabric portal → Data Agent → Publish)
+2. Create Foundry-Fabric connection (Foundry portal → Connected Resources → Microsoft Fabric)
+3. Wire Power Automate flow (see [quickstart.md](specs/002-operations-agent/quickstart.md) Step 6)
+
+### Verify Deployment
+
+```bash
+# Test Operations Agent exists and is configured correctly
+python tests/test_operations_agent.py
+
+# Test Foundry Agent directly (bypasses Ops Agent + Power Automate)
+python tests/test_foundry_agent.py
+
+# Inject anomalous telemetry and verify full chain
+python tests/test_e2e_pipeline.py
+```
+
+### Documentation
+
+- **Quickstart**: [specs/002-operations-agent/quickstart.md](specs/002-operations-agent/quickstart.md)
+- **Specification**: [specs/002-operations-agent/spec.md](specs/002-operations-agent/spec.md)
+- **Architecture**: [specs/002-operations-agent/plan.md](specs/002-operations-agent/plan.md)
+
+---
+
 ## 🛠️ Option 2: Deploy Using Spec-Kit (Agent-Assisted)
 
 A fully agent-driven workflow: install tooling, review specs, plan, and deploy — all via VS Code Copilot Chat prompts.
