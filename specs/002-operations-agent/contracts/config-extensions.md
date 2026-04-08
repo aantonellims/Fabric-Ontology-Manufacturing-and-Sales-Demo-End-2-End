@@ -4,7 +4,9 @@
 
 ## Overview
 
-The existing `config.json` at `ontologies/SaintGobain/config.json` is extended with three new top-level sections: `operationsAgent`, `foundryAgent`, and `agentWrapper`. Existing sections (`workspace`, `capacity`, `lakehouse`, `eventhouse`, `kqlDatabase`, `ontology`, `semanticModel`, `apiBase`) are not modified.
+The existing `config.json` at `ontologies/SaintGobain/config.json` is extended with two new top-level sections: `operationsAgent` and `foundryAgent`. Existing sections (`workspace`, `capacity`, `lakehouse`, `eventhouse`, `kqlDatabase`, `ontology`, `semanticModel`, `apiBase`) are not modified.
+
+**Note**: The previous plan included an `agentWrapper` section for Azure Function configuration. This has been **removed** — the Foundry Agent is invoked directly via REST API from Power Automate, eliminating the need for a wrapper.
 
 ## New Sections
 
@@ -51,7 +53,9 @@ The existing `config.json` at `ontologies/SaintGobain/config.json` is extended w
     "projectEndpoint": "https://eastus2.api.azureml.ms/agents/v1.0/subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.MachineLearningServices/workspaces/{project}",
     "agentId": null,
     "agentName": "SG-FoundryAgent",
-    "model": "gpt-4o"
+    "model": "gpt-4o",
+    "fabricConnectionId": null,
+    "vectorStoreId": null
   }
 }
 ```
@@ -62,24 +66,8 @@ The existing `config.json` at `ontologies/SaintGobain/config.json` is extended w
 | `agentId` | string \| null | `null` | Deploy script | Agent ID (populated by `deploy_foundry_agent.py`) |
 | `agentName` | string | `"SG-FoundryAgent"` | User | Agent display name |
 | `model` | string | `"gpt-4o"` | User | Model deployment to use |
-
-### `agentWrapper` Section (NEW)
-
-```json
-{
-  "agentWrapper": {
-    "functionUrl": null,
-    "functionAppName": "sg-agent-wrapper",
-    "resourceGroup": "<resource-group-name>"
-  }
-}
-```
-
-| Field | Type | Default | Set By | Description |
-|-------|------|---------|--------|-------------|
-| `functionUrl` | string \| null | `null` | Deploy script | Azure Function HTTP endpoint URL (populated by `deploy_agent_wrapper.py`) |
-| `functionAppName` | string | `"sg-agent-wrapper"` | User | Azure Function App name. Must be globally unique. |
-| `resourceGroup` | string | — | User | Azure resource group for the Function App. **Must be configured before deployment.** |
+| `fabricConnectionId` | string \| null | `null` | User (manual) | Foundry project connection ID for Fabric Data Agent. Created in Foundry portal → Connected Resources → Microsoft Fabric. |
+| `vectorStoreId` | string \| null | `null` | Deploy script | Vector store ID for KB articles (populated by `deploy_foundry_agent.py`) |
 
 ## Validation Rules
 
@@ -91,9 +79,8 @@ The deployment scripts validate config before proceeding:
 4. `operationsAgent.thresholds.downtime_max_minutes` must be > 0
 5. `foundryAgent.projectEndpoint` must be a valid URL (when deploying Foundry Agent)
 6. `foundryAgent.model` must be a non-empty string
-7. `kqlDatabase.id` must exist (required for Operations Agent data source)
-8. `agentWrapper.resourceGroup` must be a non-empty string (when deploying wrapper)
-9. `agentWrapper.functionAppName` must be a non-empty string (when deploying wrapper)
+7. `foundryAgent.fabricConnectionId` must be a non-empty string (when deploying Foundry Agent)
+8. `kqlDatabase.id` must exist (required for Operations Agent data source)
 
 ## Example: Full config.json After Deployment
 
@@ -103,23 +90,37 @@ The deployment scripts validate config before proceeding:
     "id": "e66952f9-431f-45db-bfd4-56e31413ffd9",
     "name": "SG-Manufacturing-Ontology"
   },
-  "capacity": { "name": "msfabric001" },
-  "lakehouse": { "id": "bf867648-...", "name": "SG_ManufacturingLakehouse" },
-  "eventhouse": { "id": "bdc1b545-...", "name": "SG_ManufacturingEventhouse" },
+  "capacity": {
+    "name": "msfabric001"
+  },
+  "lakehouse": {
+    "id": "bf867648-3337-4ef4-8410-edb6da85648f",
+    "name": "SG_ManufacturingLakehouse"
+  },
+  "eventhouse": {
+    "id": "bdc1b545-a092-4c8f-a9bd-00a44df45e2e",
+    "name": "SG_ManufacturingEventhouse"
+  },
   "kqlDatabase": {
-    "id": "8dbb2598-...",
+    "id": "8dbb2598-02d8-4fe6-84f0-7f16a05368ec",
     "name": "SG_ManufacturingEventhouse",
     "queryServiceUri": "https://trd-avnf7am1q6yqb4mnwk.z2.kusto.fabric.microsoft.com"
   },
-  "ontology": { "id": "72c7c916-...", "name": "SG_ManufacturingOntology" },
-  "semanticModel": { "id": "9af46896-...", "name": "SG-Manufacturing" },
+  "ontology": {
+    "id": "72c7c916-df43-40e5-ba7b-833ffd063a71",
+    "name": "SG_ManufacturingOntology"
+  },
+  "semanticModel": {
+    "id": "9af46896-b4ae-4114-8b3e-9ff837fdc18a",
+    "name": "SG-Manufacturing"
+  },
   "apiBase": "https://api.fabric.microsoft.com/v1",
   "operationsAgent": {
-    "id": "abc12345-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+    "id": "a1b2c3d4-...",
     "displayName": "SG-OperationsAgent",
-    "powerAutomateConnectionString": "https://prod-xx.westus.logic.azure.com:443/workflows/...",
+    "powerAutomateConnectionString": "...(copied from portal)...",
     "shouldRun": true,
-    "recipientUserId": "user-entra-oid",
+    "recipientUserId": "user-object-id-here",
     "thresholds": {
       "temperature_max": 1100,
       "downtime_max_minutes": 150,
@@ -129,15 +130,12 @@ The deployment scripts validate config before proceeding:
     }
   },
   "foundryAgent": {
-    "projectEndpoint": "https://eastus2.api.azureml.ms/agents/v1.0/subscriptions/xxx/resourceGroups/xxx/providers/Microsoft.MachineLearningServices/workspaces/xxx",
-    "agentId": "asst_abc123def456",
+    "projectEndpoint": "https://eastus2.api.azureml.ms/agents/v1.0/subscriptions/.../workspaces/...",
+    "agentId": "agent-id-from-deploy",
     "agentName": "SG-FoundryAgent",
-    "model": "gpt-4o"
-  },
-  "agentWrapper": {
-    "functionUrl": "https://sg-agent-wrapper.azurewebsites.net/api/invoke",
-    "functionAppName": "sg-agent-wrapper",
-    "resourceGroup": "rg-sg-manufacturing"
+    "model": "gpt-4o",
+    "fabricConnectionId": "connection-id-from-portal",
+    "vectorStoreId": "vs-id-from-deploy"
   }
 }
 ```

@@ -1,38 +1,41 @@
-# Implementation Plan: Fabric Operations Agent → Power Automate → Azure Function Wrapper → Microsoft Foundry Agent
+# Implementation Plan: Fabric Operations Agent → Power Automate → Microsoft Foundry Agent
 
 **Branch**: `002-operations-agent` | **Date**: 2026-04-08 | **Spec**: [spec.md](spec.md)
 **Input**: Feature specification from `/specs/002-operations-agent/spec.md`
 
 ## Summary
 
-Deploy a four-tier agentic pipeline for manufacturing incident response: a **Fabric Operations Agent** (native RTI item) monitors KQL telemetry for anomalies and triggers a **Power Automate flow**, which calls an **Azure Function Wrapper** via HTTP. The wrapper handles the Foundry Agent's stateful conversation loop (create thread → add message → create run → poll → execute tool handlers → submit results) and returns a structured response synchronously. The **Microsoft Foundry Agent** (prompt agent in Azure AI Foundry) is the intelligent core that queries the manufacturing ontology and telemetry to produce root-cause analysis, corrective actions, and incident reports.
+Deploy a three-tier agentic pipeline on top of the existing 001-ontology-e2e deployment: (1) a **Fabric Operations Agent** (native RTI item) that monitors KQL telemetry and triggers actions, (2) a **Power Automate flow** that bridges the Operations Agent to the Foundry Agent via a single synchronous REST call, and (3) a **Microsoft Foundry Agent** (prompt agent) with two native tools — `fabric_dataagent_preview` (connecting to the existing Fabric Data Agent from 001) and `file_search` (a knowledge index with 8 KB articles). No Azure Function wrapper, no custom tool handlers, no invoke loop.
 
 ## Technical Context
 
 **Language/Version**: Python 3.11+ (primary), PowerShell 7+ (orchestration)
-**Primary Dependencies**: `azure-ai-projects` (Foundry Agent SDK), `azure-identity` (DefaultAzureCredential), `azure-functions` (Azure Functions runtime v4 Python), Fabric REST API (`/workspaces/`, `/items/`, `updateDefinition`, KQL Management API), Ontology GQL API
-**Storage**: Fabric Eventhouse/KQL (read — anomaly source, telemetry queries), Fabric Lakehouse (write — `FACT_INCIDENTS` Delta table)
-**Testing**: Python scripts (`tests/test_operations_agent.py`, `tests/test_foundry_agent.py`, `tests/test_agent_wrapper.py`, `tests/test_e2e_pipeline.py`)
-**Target Platform**: Microsoft Fabric + Azure Functions + Azure AI Foundry + Power Automate
-**Project Type**: Multi-service deployment (Fabric item + Azure Function + AI agent + manual flow)
-**Performance Goals**: End-to-end pipeline < 5 minutes (dominated by Operations Agent eval cycle); Azure Function wrapper response < 60s
-**Constraints**: Power Automate flow requires manual one-time setup (cannot be scripted); Azure Function needs a Function App resource in Azure
-**Scale/Scope**: 5 plants, 18 equipment, 20 sensors, 5 anomaly types — single-tenant demo deployment
+**Primary Dependencies**: `azure-ai-projects` (Foundry Agent SDK), `azure-identity` (DefaultAzureCredential), Fabric REST API (`/workspaces/`, `/items/`, `updateDefinition`)
+**Storage**: Fabric Eventhouse/KQL (read — monitored by Operations Agent), Fabric Lakehouse (write — `FACT_INCIDENTS` Delta table, P3)
+**Testing**: Manual validation scripts (Python), end-to-end pipeline test
+**Target Platform**: Microsoft Fabric (Operations Agent, Data Agent) + Azure AI Foundry (Foundry Agent) + Power Automate (bridge)
+**Project Type**: Deployment scripts + configuration artifacts
+**Performance Goals**: End-to-end < 5 minutes (dominated by Operations Agent evaluation cycle); Foundry Agent response < 30s
+**Constraints**: Operations Agent preview must be tenant-enabled; Power Automate requires manual setup; Foundry-Fabric connection requires manual setup in portal
+**Scale/Scope**: 1 Operations Agent, 1 Power Automate flow, 1 Foundry Agent, 8 KB articles
 
 ## Constitution Check
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-| Gate | Status | Notes |
-|------|--------|-------|
-| I. Ontology-Driven Architecture | ✅ PASS | Foundry Agent queries ontology via GQL through the wrapper's tool handlers. Equipment hierarchy is ontology-first. |
-| II. Fabric-Native, Script-First Deployment | ✅ PASS | Operations Agent via REST API. Azure Function via `az functionapp` CLI. Foundry Agent via `azure-ai-projects` SDK. All scripted. Power Automate is the sole manual exception (documented). |
-| III. Separation of Master Data and Telemetry | ✅ PASS | Reads KQL (telemetry) and GQL (master data) via separate tool handlers. Writes to Lakehouse `FACT_INCIDENTS`. No mixing. |
-| IV. Validate Before Deploy | ✅ PASS | Scripts validate config thresholds, check for existing resources, verify KQL database ID and Foundry endpoint before deployment. |
-| V. Saint-Gobain Manufacturing Domain | ✅ PASS | All goals, instructions, system prompts reference SG manufacturing context. |
-| VI. Ontology-Centric Data Agent | ⚠️ N/A | This adds a separate Operations Agent — existing Data Agent (001) unchanged. Foundry Agent accesses ontology via GQL API calls, not Fabric's native ontology binding. |
+| Principle | Status | Notes |
+|-----------|--------|-------|
+| I. Ontology-Driven Architecture | ✅ PASS | Foundry Agent queries ontology via the existing Fabric Data Agent (ontology-only source). No direct Lakehouse/KQL queries from Foundry Agent. |
+| II. Fabric-Native, Script-First Deployment | ✅ PASS | Operations Agent via Fabric REST API. Foundry Agent via `azure-ai-projects` SDK. Power Automate is manual (documented in quickstart). |
+| III. Separation of Master Data and Telemetry | ✅ PASS | No changes to existing data architecture. Operations Agent reads KQL; Data Agent handles both via ontology bindings. |
+| IV. Validate Before Deploy | ✅ PASS | Scripts query existing items before create/update. Config validated before use. |
+| V. Saint-Gobain Manufacturing Domain | ✅ PASS | KB articles, system prompt, and monitoring rules are SG-specific. |
+| VI. Ontology-Centric Data Agent | ✅ PASS | The existing Data Agent (SG_ManufacturingAgent) is used as-is — Foundry Agent delegates all data queries to it. |
+| Config in `config.json` | ✅ PASS | All resource IDs stored in `config.json`. No hardcoded IDs. |
+| `DefaultAzureCredential` | ✅ PASS | All scripts use `DefaultAzureCredential` or `az account get-access-token`. |
+| Idempotent scripts | ✅ PASS | Create-or-update semantics for all deploy scripts. |
 
-**Justification for VI**: The Foundry Agent operates outside Fabric's ontology runtime — it accesses ontology data via GQL API calls through the wrapper's tool handlers. Architecturally different from the Data Agent but ontology-centric in practice.
+**Gate result: PASS — no violations.**
 
 ## Project Structure
 
@@ -41,98 +44,116 @@ Deploy a four-tier agentic pipeline for manufacturing incident response: a **Fab
 ```text
 specs/002-operations-agent/
 ├── plan.md              # This file
-├── research.md          # Phase 0 — technology decisions
-├── data-model.md        # Phase 1 — entity schemas & data flow
+├── research.md          # Phase 0 — technology decisions & rationale
+├── data-model.md        # Phase 1 — entity definitions & data flow
 ├── quickstart.md        # Phase 1 — step-by-step deployment guide
-├── contracts/
-│   ├── alert-payload.md           # AlertPayload schema (chain passthrough)
-│   ├── azure-function-wrapper.md  # Azure Function HTTP contract & tool handlers
-│   ├── config-extensions.md       # config.json new sections
-│   ├── foundry-agent-api.md       # Foundry Agent tools & response format
-│   └── operations-agent-def.md    # Configurations.json schema & REST API
-└── tasks.md             # Phase 2 output (created by /speckit.tasks)
+├── contracts/           # Phase 1 — interface contracts
+│   ├── alert-payload.md         # Alert schema (Ops Agent → Power Automate → Foundry)
+│   ├── foundry-agent-api.md     # Foundry Agent identity, tools, REST invocation, response
+│   ├── operations-agent-def.md  # Operations Agent Configurations.json schema
+│   └── config-extensions.md     # config.json new sections (operationsAgent, foundryAgent)
+└── tasks.md             # Phase 2 output (NOT created by /speckit.plan)
 ```
 
 ### Source Code (repository root)
 
 ```text
 deploy/
-├── deploy_operations_agent.py    # Fabric Operations Agent item via REST API
-├── deploy_foundry_agent.py       # Foundry prompt agent via azure-ai-projects SDK
-├── deploy_agent_wrapper.py       # Azure Function deployment via az functionapp CLI
-├── Deploy-OperationsAgent.ps1    # PowerShell orchestrator (all 3 deploy scripts)
-└── ...                           # Existing 001 scripts (unchanged)
-
-agent_wrapper/                    # Azure Function project (self-contained)
-├── function_app.py               # HTTP trigger: invoke loop + dispatch to tool_handlers
-├── tool_handlers.py              # query_ontology, query_telemetry, get_equipment_context
-├── host.json                     # Azure Functions host config
-├── local.settings.json           # Local dev settings (gitignored)
-└── requirements.txt              # azure-ai-projects, azure-identity, requests
+├── deploy_operations_agent.py   # NEW — creates/updates Fabric Operations Agent item
+├── deploy_foundry_agent.py      # NEW — creates Foundry prompt agent + knowledge index
+└── Deploy-OperationsAgent.ps1   # NEW — orchestrates both deploy scripts
 
 ontologies/SaintGobain/
-├── config.json                   # Extended: +operationsAgent, +foundryAgent, +agentWrapper
-├── operations-agent/
-│   └── Configurations.json       # Generated at deploy time from config thresholds
+├── config.json                  # EXTENDED — operationsAgent + foundryAgent sections
+├── data-agent-definition.json   # EXISTING (from 001) — referenced by Foundry Agent
 └── foundry-agent/
-    ├── system-prompt.md          # Foundry Agent system prompt (manufacturing context)
-    └── tools.json                # Function-calling tool definitions (3 tools)
+    ├── system-prompt.md         # NEW — Foundry Agent system prompt
+    └── knowledge/               # EXISTING — 8 KB articles (KB-001..KB-008)
 
 tests/
-├── test_operations_agent.py      # Verify Operations Agent item in Fabric
-├── test_foundry_agent.py         # Direct Foundry Agent invocation test
-├── test_agent_wrapper.py         # Azure Function wrapper HTTP integration test
-└── test_e2e_pipeline.py          # Full chain validation
+├── test_operations_agent.py     # NEW — verify Operations Agent exists in workspace
+├── test_foundry_agent.py        # NEW — invoke Foundry Agent directly via REST
+└── test_e2e_pipeline.py         # NEW — inject anomaly → verify full chain
 ```
 
-**Structure Decision**: Follows existing pattern — Python deploy scripts, PowerShell wrappers, config in `ontologies/SaintGobain/`. New `agent_wrapper/` at repo root for the Azure Function project (self-contained, independently deployable). Foundry Agent artifacts co-located in `ontologies/SaintGobain/foundry-agent/`.
+**Structure Decision**: Flat deployment scripts in `deploy/` (existing pattern), knowledge artifacts under `ontologies/SaintGobain/foundry-agent/` (existing), test scripts in `tests/`. No `agent_wrapper/` folder — eliminated by architecture simplification.
 
-## Four-Tier Architecture
-
-```
-┌──────────────┐   ┌───────────────┐   ┌──────────────────┐   ┌────────────┐
-│ Fabric Ops   │   │ Power Automate│   │ Azure Function   │   │ Foundry    │
-│ Agent (RTI)  │──►│ Flow (custom  │──►│ Wrapper          │──►│ Agent      │
-│              │   │ action)       │   │                  │   │            │
-│• monitors KQL│   │• receives     │   │• HTTP trigger    │   │• prompt    │
-│• detects     │   │  alert params │   │• create thread   │   │  agent     │
-│• Teams notify│   │• HTTP POST    │   │• add message     │   │• gpt-4o   │
-│• triggers PA │   │  to wrapper   │   │• create run      │   │• function  │
-│              │   │               │   │• poll status     │   │  calling   │
-│ Fabric item  │   │ Manual setup  │   │• execute tools:  │   │            │
-│ REST API     │   │ (one-time)    │   │  query_ontology  │   │ Foundry    │
-│              │   │               │   │  query_telemetry │   │ SDK deploy │
-│              │   │               │   │  get_equip_ctx   │   │            │
-│              │   │               │   │• submit results  │   │            │
-│              │   │               │   │• return response │   │            │
-└──────────────┘   └───────────────┘   └──────────────────┘   └────────────┘
-       │ reads                                  │ calls
-       ▼                                        ▼
-  ┌────────────────────────────────────────────────────────────────────┐
-  │                    Existing 001-ontology-e2e                       │
-  │   Eventhouse (KQL)  │  Ontology (GQL)  │  Lakehouse  │  Sem Model │
-  └────────────────────────────────────────────────────────────────────┘
-```
-
-**Why the Azure Function Wrapper exists**: Power Automate's HTTP action is synchronous (fire → wait → receive response), but the Foundry Agent API is asynchronous and stateful (create thread → add message → create run → poll for `requires_action` → execute tool calls → submit results → poll until done). The wrapper bridges these two models. It also hosts the 3 tool handler implementations (GQL calls, KQL calls) that execute when the Foundry Agent requests function calls during its reasoning loop.
-
-## Deployment Scripts
-
-| Script | Technology | Creates | Idempotent |
-|--------|-----------|---------|------------|
-| `deploy/deploy_operations_agent.py` | Fabric REST API | Operations Agent Fabric item | ✅ create-or-update |
-| `deploy/deploy_foundry_agent.py` | `azure-ai-projects` SDK | Foundry prompt agent | ✅ update-in-place |
-| `deploy/deploy_agent_wrapper.py` | `az functionapp` CLI | Azure Function App + code deploy | ✅ redeploy overwrites |
-| `deploy/Deploy-OperationsAgent.ps1` | PowerShell | Orchestrates all 3 Python scripts | ✅ |
-| *(manual)* Power Automate flow | Portal UI | Flow with Fabric Activator trigger | N/A |
-
-## Deployment Order
-
-1. **Foundry Agent** — create the prompt agent first (needed for wrapper config)
-2. **Azure Function Wrapper** — deploy with Foundry Agent endpoint configured
-3. **Operations Agent** — create the Fabric item with Power Automate action
-4. **Power Automate flow** — manual one-time setup linking Operations Agent → wrapper URL
+**What was removed vs. the previous plan**:
+- ~~`agent_wrapper/`~~ folder and all Azure Function code
+- ~~`deploy/deploy_agent_wrapper.py`~~
+- ~~Custom tool handlers~~ (`query_ontology`, `query_telemetry`, `get_equipment_context`)
+- ~~`agentWrapper`~~ section in `config.json`
 
 ## Complexity Tracking
 
-No constitution violations requiring justification. The Azure Function is the only non-Fabric component, justified by the need to bridge Power Automate's sync HTTP to Foundry's async conversation API and host tool handler implementations.
+No constitution violations — no entries needed.
+
+---
+
+## Phase 0: Research Summary
+
+See [research.md](research.md) for full decision records.
+
+| # | Decision | Chosen | Key Rationale |
+|---|----------|--------|---------------|
+| 1 | Fabric Operations Agent | Native RTI item via REST API | Purpose-built for KQL monitoring; generates its own playbook; Teams notifications built-in |
+| 2 | Power Automate Bridge | Fabric Activator trigger → HTTP POST to Foundry REST API | Native Ops Agent integration; built-in retry/logging; single synchronous HTTP call |
+| 3 | Foundry Agent Invocation | `POST /openai/v1/responses` (synchronous) | Single HTTP call; no invoke loop, no wrapper, no thread/run management needed |
+| 4 | Foundry Agent Tools | `fabric_dataagent_preview` + `file_search` (native) | Data Agent provides ontology/KQL/semantic model; file_search provides KB articles; no custom handlers |
+| 5 | Knowledge Index | Vector store with 8 KB articles via `file_search` | Equipment-specific resolution procedures; uploaded at deploy time via SDK |
+
+## Phase 1: Design Summary
+
+See [data-model.md](data-model.md) for entity definitions, [contracts/](contracts/) for interface schemas, [quickstart.md](quickstart.md) for deployment steps.
+
+### Entities
+
+| Entity | Type | Location |
+|--------|------|----------|
+| OperationsAgentDefinition | Fabric Item (`Configurations.json`) | Fabric workspace |
+| AlertPayload | Runtime data | Ops Agent → Power Automate → Foundry REST API |
+| FoundryAgent | Azure AI Foundry prompt agent | Foundry project |
+| IncidentReport | Delta table row (`FACT_INCIDENTS`) | Fabric Lakehouse (P3) |
+| OperationsAgentConfig | Configuration | `config.json` → `operationsAgent` |
+| FoundryAgentConfig | Configuration | `config.json` → `foundryAgent` |
+
+### Deployment Scripts
+
+| Script | Creates | API |
+|--------|---------|-----|
+| `deploy/deploy_operations_agent.py` | Fabric Operations Agent item | Fabric REST API (`/items`, `updateDefinition`) |
+| `deploy/deploy_foundry_agent.py` | Foundry prompt agent + vector store + file uploads | `azure-ai-projects` SDK (`AgentsClient`) |
+| `deploy/Deploy-OperationsAgent.ps1` | Orchestrates both deploy scripts | PowerShell wrapper |
+
+### Manual Steps (documented in quickstart)
+
+| Step | What | Why Manual |
+|------|------|------------|
+| Publish Fabric Data Agent | Set Data Agent to "Published" state in Fabric portal | Fabric REST API doesn't support publish action programmatically |
+| Create Foundry-Fabric connection | Add Microsoft Fabric connection in Foundry → Connected Resources | Requires interactive consent for cross-service auth |
+| Wire Power Automate flow | Fabric Activator trigger → HTTP POST to Foundry REST API | Power Automate connections require interactive auth consent |
+
+### Data Flow (End-to-End)
+
+```
+KQL Telemetry ──► Fabric Ops Agent ──► Power Automate ──► Foundry REST API
+                  (detects anomaly)    (passes params)    POST /openai/v1/responses
+                                                          │
+                                                          ▼
+                                                    Foundry Agent
+                                                    (prompt agent)
+                                                    │
+                                                    ├─► fabric_dataagent_preview
+                                                    │   (existing Fabric Data Agent:
+                                                    │    ontology GQL, KQL, semantic model)
+                                                    │
+                                                    ├─► file_search
+                                                    │   (KB-001..KB-008 knowledge index)
+                                                    │
+                                                    └─► Structured response
+                                                        (context + root cause + actions)
+                                                        │
+                                                        ▼
+                                                    Power Automate
+                                                    (optional: Teams post, incident log)
+```

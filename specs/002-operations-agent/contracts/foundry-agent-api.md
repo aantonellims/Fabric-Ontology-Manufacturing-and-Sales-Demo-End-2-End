@@ -4,7 +4,7 @@
 
 ## Overview
 
-The Foundry Agent is a prompt agent deployed in Azure AI Foundry with function-calling tools. It is **invoked by the Azure Function Wrapper** (not directly by Power Automate). The wrapper handles the thread/run lifecycle; this contract defines the agent's identity, tools, and response format.
+The Foundry Agent is a prompt agent deployed in Azure AI Foundry with two native tools: `fabric_dataagent_preview` (connecting to the existing Fabric Data Agent) and `file_search` (KB articles knowledge index). It is invoked **directly** by Power Automate via the Foundry REST API — no wrapper, no invoke loop.
 
 ## Agent Identity
 
@@ -12,31 +12,63 @@ The Foundry Agent is a prompt agent deployed in Azure AI Foundry with function-c
 |----------|-------|
 | Name | `SG-FoundryAgent` |
 | Model | `gpt-4o` (configurable via `config.json`) |
-| Type | Prompt agent with function-calling tools |
-| SDK | `azure-ai-projects` (`AgentsClient`) — for deployment and wrapper invocation |
-| Invoked by | Azure Function Wrapper (via `AgentsClient` thread/run API) |
+| Type | Prompt agent with native server-side tools |
+| SDK | `azure-ai-projects` (`AgentsClient`) — for deployment only |
+| Invoked by | Power Automate HTTP action → `POST /openai/v1/responses` |
 
-## Input
+## Invocation: REST API
 
-The wrapper adds the AlertPayload as a user message to a new thread:
+### Endpoint
 
 ```
-User message content (string): 
+POST {projectEndpoint}/openai/v1/responses
+```
+
+### Authentication
+
+Bearer token from Azure AD. Power Automate obtains this via the "HTTP with Azure AD" connector (resource: `https://ml.azure.com`).
+
+### Request
+
+```json
 {
-  "EquipmentId": "SG-EQ-003",
-  "AnomalyType": "temperature_exceedance",
-  "Value": 1180,
-  "Threshold": 1100,
-  "Severity": "critical",
-  "Timestamp": "2026-04-08T14:30:00Z"
+  "input": "<alert text with parameters and instructions>",
+  "agent_reference": {
+    "name": "SG-FoundryAgent"
+  },
+  "tool_choice": "auto"
 }
 ```
 
-The system prompt instructs the agent to interpret this as an anomaly alert and initiate analysis.
+The `input` field contains the formatted alert text. See [alert-payload.md](alert-payload.md) for the exact format.
 
-## Output: Agent Response (Structured Text)
+### Response
 
-The agent responds with a structured markdown response. The wrapper returns this as the HTTP response body.
+The response contains the agent's full output after all tool calls have been executed server-side:
+
+```json
+{
+  "id": "resp_...",
+  "output": [
+    {
+      "type": "message",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "## Context Analysis\n..."
+        }
+      ]
+    }
+  ],
+  "status": "completed"
+}
+```
+
+Power Automate extracts `output[0].content[0].text` for the structured response.
+
+## Output: Agent Response (Structured Markdown)
+
+The agent responds with a structured markdown response:
 
 ```
 ## Context Analysis
@@ -57,6 +89,9 @@ The agent responds with a structured markdown response. The wrapper returns this
 2. [SHORT-TERM] {action description}
 3. [PREVENTIVE] {action description}
 
+## KB References
+- {KB-XXX}: {article title} — {relevant section}
+
 ## Incident Summary
 {one-line summary suitable for a dashboard or notification}
 
@@ -64,92 +99,86 @@ The agent responds with a structured markdown response. The wrapper returns this
 Original: {severity} | Adjusted: {adjusted severity based on context}
 ```
 
-For incident persistence (optional Power Automate step):
-- `AgentAnalysis` ← "Context Analysis" section
-- `RecommendedActions` ← "Recommended Actions" section (parsed to JSON array)
-- `IncidentSummary` ← "Incident Summary" section
+## Tools
 
-## Function-Calling Tools
+### Tool 1: `fabric_dataagent_preview`
 
-The agent has 3 tools. When it issues a tool call, the **Azure Function Wrapper** executes the tool handler and submits results back via `submit_tool_outputs`. See [azure-function-wrapper.md](azure-function-wrapper.md) for handler implementation details.
+Connects to the existing Fabric Data Agent (`SG_ManufacturingAgent` from 001-ontology-e2e).
 
-### Tool 1: `query_ontology`
+| Property | Value |
+|----------|-------|
+| Tool type | `fabric_dataagent_preview` |
+| Connection | Foundry project connection → Microsoft Fabric workspace |
+| Artifact | `SG_ManufacturingAgent` (Data Agent) |
+| Capabilities | Ontology GQL queries, KQL telemetry queries, semantic model queries |
+| Execution | Server-side — Foundry delegates to the Fabric Data Agent internally |
+| Setup | Manual: create Foundry-Fabric connection in portal; store connection ID in `config.json` |
 
-Query the Fabric Ontology GQL API for entity relationships.
+The Foundry Agent sends natural-language queries to the Fabric Data Agent, which translates them into GQL, KQL, or semantic model queries. Examples:
+- "What equipment is SG-EQ-003 and what line/plant does it belong to?"
+- "Show recent SensorTelemetry for all sensors on Float Line 1 in the last 2 hours"
+- "What is the current status of all equipment on production line SG-LN-001?"
 
-```json
-{
-  "name": "query_ontology",
-  "description": "Query the Saint-Gobain manufacturing ontology to find entity properties and relationships. Use GQL syntax to traverse the entity graph: Plants, Lines, Equipment, Sensors, Products.",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "gql_query": {
-        "type": "string",
-        "description": "GQL query. Example: MATCH (e:Equipment)-[:Has_Sensor]->(s:Sensor) WHERE e.EquipmentId = 'SG-EQ-001' RETURN s.Name, s.SensorType"
-      }
-    },
-    "required": ["gql_query"]
-  }
-}
+### Tool 2: `file_search`
+
+Vector store containing 8 KB articles for equipment-specific resolution procedures.
+
+| Property | Value |
+|----------|-------|
+| Tool type | `file_search` |
+| Vector store | Created at deploy time; ID stored in `config.json` → `foundryAgent.vectorStoreId` |
+| Files | 8 Markdown articles: KB-001 through KB-008 |
+| Source | `ontologies/SaintGobain/foundry-agent/knowledge/*.md` |
+| Execution | Server-side — Foundry performs vector search internally |
+
+## System Prompt
+
+The agent's system prompt instructs it to:
+
+1. Always query the Fabric Data Agent first to resolve the equipment hierarchy (equipment → line → plant → siblings)
+2. Always search the knowledge base for applicable KB articles
+3. Correlate alert data with related equipment telemetry and status
+4. Generate a structured response with all required sections
+5. Cite specific KB article IDs and procedures in recommendations
+6. Categorize corrective actions by urgency (immediate / short-term / preventive)
+
+The system prompt is stored in `ontologies/SaintGobain/foundry-agent/system-prompt.md` and embedded in the agent at deploy time.
+
+## Deployment
+
+Created by `deploy/deploy_foundry_agent.py` using the `azure-ai-projects` SDK:
+
+```python
+from azure.ai.projects import AIProjectClient
+from azure.identity import DefaultAzureCredential
+
+client = AIProjectClient(endpoint=project_endpoint, credential=DefaultAzureCredential())
+
+# 1. Create vector store + upload KB files
+vector_store = client.agents.create_vector_store(name="SG-KnowledgeBase")
+for kb_file in kb_files:
+    client.agents.upload_file_and_poll(file_path=kb_file, purpose="agents")
+# ... attach files to vector store ...
+
+# 2. Create agent with tools
+agent = client.agents.create_agent(
+    model=model_name,
+    name="SG-FoundryAgent",
+    instructions=system_prompt,
+    tools=[
+        {"type": "fabric_dataagent_preview"},
+        {"type": "file_search"}
+    ],
+    tool_resources={
+        "fabric_dataagent_preview": {
+            "connection_id": fabric_connection_id,
+            "data_agents": [{"name": "SG_ManufacturingAgent"}]
+        },
+        "file_search": {
+            "vector_store_ids": [vector_store.id]
+        }
+    }
+)
 ```
 
-### Tool 2: `query_telemetry`
-
-Query the KQL database for recent telemetry data.
-
-```json
-{
-  "name": "query_telemetry",
-  "description": "Query the KQL database for recent sensor telemetry, equipment status, or production metrics. Use KQL syntax.",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "kql_query": {
-        "type": "string",
-        "description": "KQL query. Example: SensorTelemetry | where SensorId == 'SG-SN-001' | where Timestamp > ago(1h) | order by Timestamp desc | take 10"
-      }
-    },
-    "required": ["kql_query"]
-  }
-}
-```
-
-### Tool 3: `get_equipment_context`
-
-Combined multi-hop resolution: equipment → line → plant → sibling equipment → sensors.
-
-```json
-{
-  "name": "get_equipment_context",
-  "description": "Get comprehensive context for a piece of equipment: its parent line, parent plant, sibling equipment on the same line, and all associated sensors. Returns the full equipment hierarchy.",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "equipment_id": {
-        "type": "string",
-        "description": "Equipment ID (e.g., 'SG-EQ-003')"
-      }
-    },
-    "required": ["equipment_id"]
-  }
-}
-```
-
-## System Prompt Summary
-
-The Foundry Agent's system prompt includes:
-1. **Domain context**: Saint-Gobain manufacturing (glass production, 5 plants, product types, quality standards)
-2. **Ontology model**: Plant → Line → Equipment → Sensor hierarchy, relationship types (`Has_Line`, `Has_Equipment`, `Has_Sensor`, `Assigned_To`, `Produces`)
-3. **Instructions**: Always query the ontology before recommending actions. Use `get_equipment_context` first for equipment-related alerts. Check related telemetry for cascading failures.
-4. **Output format**: Structured markdown with sections for Context Analysis, Equipment Hierarchy, Root Cause, Recommended Actions, Incident Summary, Severity Assessment.
-5. **Behavior**: Categorize actions by urgency (immediate/short-term/preventive). Adjust severity based on context. Note data gaps explicitly.
-
-## Error Handling
-
-| Scenario | Agent Behavior |
-|----------|---------------|
-| Tool returns error | Agent notes the limitation in its response, proceeds with available data |
-| No ontology data found | Agent provides generic recommendations, explicitly states "equipment not found in ontology" |
-| KQL returns empty | Agent notes "no recent telemetry data available" and focuses on ontology context |
-| Multiple concurrent anomalies | Agent handles each independently based on the alert in the user message |
+**Note**: The exact SDK API for `fabric_dataagent_preview` tool type may vary. The deploy script will be implemented based on the latest `azure-ai-projects` SDK documentation.

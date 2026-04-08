@@ -1,4 +1,4 @@
-# Data Model: Fabric Operations Agent → Power Automate → Azure Function Wrapper → Microsoft Foundry Agent
+# Data Model: Fabric Operations Agent → Power Automate → Microsoft Foundry Agent
 
 **Feature**: `002-operations-agent` | **Date**: 2026-04-08
 
@@ -6,60 +6,67 @@
 
 ```
 ┌───────────────────────┐     ┌──────────────────┐     ┌──────────────────────┐
-│ OperationsAgentDef    │     │   AlertPayload   │     │ FoundryAgentWrapper  │
-│ (Configurations.json) │────►│ (Power Automate  │────►│ (Azure Function)     │
+│ OperationsAgentDef    │     │   AlertPayload   │     │   Foundry Agent      │
+│ (Configurations.json) │────►│ (Power Automate  │────►│ (Prompt Agent)       │
 │                       │     │  action params)  │     │                      │
-│ • goals[]             │     │ • EquipmentId    │     │ • invoke loop        │
-│ • instructions        │     │ • AnomalyType    │     │ • tool handlers:     │
-│ • dataSources[]       │     │ • Value          │     │   query_ontology     │
-│ • actions[]           │     │ • Threshold      │     │   query_telemetry    │
-│ • shouldRun           │     │ • Severity       │     │   get_equipment_ctx  │
-│ • recipient           │     │ • Timestamp      │     │ • returns response   │
-└───────────────────────┘     └──────────────────┘     └──────────┬───────────┘
+│ • goals[]             │     │ • EquipmentId    │     │ Tools:               │
+│ • instructions        │     │ • AnomalyType    │     │ • fabric_dataagent_  │
+│ • dataSources[]       │     │ • Value          │     │   preview (→ existing│
+│ • actions[]           │     │ • Threshold      │     │   Fabric Data Agent) │
+│ • shouldRun           │     │ • Severity       │     │ • file_search (KB    │
+│ • recipient           │     │ • Timestamp      │     │   articles vector    │
+└───────────────────────┘     └──────────────────┘     │   store)             │
+                                                        └──────────┬───────────┘
                                                                    │
                                                                    ▼
                               ┌──────────────────┐     ┌──────────────────────┐
-                              │  IncidentReport  │◄────│ FoundryAgent         │
-                              │ (Delta table row)│     │ (Prompt Agent)       │
+                              │  IncidentReport  │◄────│ Structured Response  │
+                              │ (Delta table row)│     │ (via Power Automate) │
                               │                  │     │                      │
-                              │ • IncidentId     │     │ • system prompt      │
-                              │ • AgentAnalysis  │     │ • function-calling   │
-                              │ • Actions        │     │   tool definitions   │
-                              │ • Summary        │     │ • gpt-4o model       │
+                              │ • IncidentId     │     │ • Context analysis   │
+                              │ • AgentAnalysis  │     │ • Root cause         │
+                              │ • Actions        │     │ • Corrective actions │
+                              │ • Summary        │     │ • Incident summary   │
                               └──────────────────┘     └──────────────────────┘
 
-┌───────────────────────┐     ┌──────────────────┐     ┌──────────────────────┐
-│ FoundryAgentConfig    │     │ OpsAgentConfig   │     │ AgentWrapperConfig   │
-│ (config.json)         │     │ (config.json)    │     │ (config.json)        │
-│                       │     │                  │     │                      │
-│ • projectEndpoint     │     │ • id             │     │ • functionUrl        │
-│ • agentId             │     │ • thresholds{}   │     │ • functionAppName    │
-│ • agentName           │     │ • powerAutomate  │     │ • resourceGroup      │
-│ • model               │     │   ConnectionStr  │     │                      │
-└───────────────────────┘     └──────────────────┘     └──────────────────────┘
+┌───────────────────────┐     ┌──────────────────┐
+│ FoundryAgentConfig    │     │ OpsAgentConfig   │
+│ (config.json)         │     │ (config.json)    │
+│                       │     │                  │
+│ • projectEndpoint     │     │ • id             │
+│ • agentId             │     │ • thresholds{}   │
+│ • agentName           │     │ • powerAutomate  │
+│ • model               │     │   ConnectionStr  │
+│ • fabricConnectionId  │     │                  │
+│ • vectorStoreId       │     │                  │
+└───────────────────────┘     └──────────────────┘
 ```
 
 ## Data Flow (End-to-End)
 
 ```
-KQL Telemetry ──► Fabric Ops Agent ──► Power Automate ──► Azure Function Wrapper
-                  (detects anomaly)    (passes params)     │
-                                                           ├─► Foundry Agent API
-                                                           │   (create thread/run)
-                                                           │
-                                                           ├─► [requires_action]
-                                                           │   ├─► query_ontology → GQL API
-                                                           │   ├─► query_telemetry → KQL API
-                                                           │   └─► get_equipment_context → GQL API (multi-hop)
-                                                           │
-                                                           ├─► submit tool results → Foundry Agent
-                                                           │
-                                                           ├─► [completed] → get final message
-                                                           │
-                                                           └─► HTTP response → Power Automate
-                                                                               │
-                                                                               ├─► (optional) Teams post
-                                                                               └─► (optional) FACT_INCIDENTS write
+KQL Telemetry ──► Fabric Ops Agent ──► Power Automate ──► Foundry REST API
+                  (detects anomaly)    (passes params)    POST /openai/v1/responses
+                                                          │
+                                                          ▼
+                                                    Foundry Agent (server-side)
+                                                    │
+                                                    ├─► fabric_dataagent_preview
+                                                    │   → existing Fabric Data Agent
+                                                    │     → ontology GQL queries
+                                                    │     → KQL telemetry queries
+                                                    │     → semantic model queries
+                                                    │
+                                                    ├─► file_search
+                                                    │   → KB-001..KB-008 vector store
+                                                    │
+                                                    └─► Structured response
+                                                        │
+                                                        ▼
+                                                    Power Automate
+                                                    │
+                                                    ├─► (optional) Teams post
+                                                    └─► (optional) FACT_INCIDENTS write
 ```
 
 ## Entity Definitions
@@ -87,38 +94,6 @@ The definition pushed to the Fabric REST API as the Operations Agent's item defi
 | `Threshold` | number | The threshold that was breached |
 | `Severity` | string | `low`, `medium`, `high`, or `critical` |
 
-**Example `Configurations.json`**:
-```json
-{
-  "goals": [
-    "Minimize unplanned equipment downtime across all 5 Saint-Gobain manufacturing plants",
-    "Prevent cascading failures by detecting early warning signals in sensor telemetry",
-    "Maintain production quality standards — OEE above 75%, yield above 85%",
-    "Alert operations teams immediately when equipment enters Fault or Maintenance status",
-    "Monitor furnace and process temperatures to prevent thermal damage"
-  ],
-  "instructions": "You are monitoring a Saint-Gobain glass and building materials manufacturing operation with 5 plants, 12 production lines, 18 pieces of equipment, and 20 sensors.\n\nMonitor the following KQL tables in the connected database:\n\n1. **SensorTelemetry** — columns: SensorId, Timestamp, Value, Unit, Quality. Alert when Value > 1100 for temperature sensors (SG-SN-001, SG-SN-002, SG-SN-005, SG-SN-011, SG-SN-016, SG-SN-019). Severity: high if > 1100, critical if > 1200.\n\n2. **EquipmentStatus** — columns: EquipmentId, Timestamp, Status, RunHours, CycleCount. Alert when Status is 'Fault' or 'Maintenance'. Alert when non-Operating duration exceeds 150 minutes.\n\n3. **ProductionMetrics** — columns: LineId, Timestamp, OutputUnits, DefectRate, OEE. Alert when OEE < 0.75. Alert when (1 - DefectRate) < 0.85 (yield below target).\n\nWhen you detect an anomaly, trigger the Power Automate action with the EquipmentId (or SensorId/LineId mapped to its parent equipment), AnomalyType, the triggering Value, the Threshold, and the Severity level.\n\nAlso send a Teams notification to the configured recipient with a concise summary of the anomaly.",
-  "dataSources": [
-    { "type": "KustoDatabase", "databaseId": "{kqlDatabaseId}" }
-  ],
-  "actions": [
-    {
-      "kind": "PowerAutomateAction",
-      "displayName": "Alert Foundry Agent",
-      "parameters": {
-        "EquipmentId": { "type": "string" },
-        "AnomalyType": { "type": "string" },
-        "Value": { "type": "number" },
-        "Threshold": { "type": "number" },
-        "Severity": { "type": "string" }
-      }
-    }
-  ],
-  "shouldRun": true,
-  "recipient": { "type": "User", "id": "{recipientUserId}" }
-}
-```
-
 **Validation Rules**:
 - `goals` must have at least 1 entry
 - `instructions` must be non-empty
@@ -129,7 +104,7 @@ The definition pushed to the Fabric REST API as the Operations Agent's item defi
 
 ### AlertPayload (Runtime — chain passthrough)
 
-The data packet passed from Operations Agent → Power Automate → Azure Function Wrapper.
+The data packet passed from Operations Agent → Power Automate → Foundry REST API.
 
 | Field | Type | Required | Source | Description |
 |-------|------|----------|--------|-------------|
@@ -142,51 +117,45 @@ The data packet passed from Operations Agent → Power Automate → Azure Functi
 
 ---
 
-### FoundryAgentWrapper (Azure Function — `agent_wrapper/`)
+### FoundryAgent (Azure AI Foundry Prompt Agent)
 
-The Azure Function that bridges Power Automate → Foundry Agent and hosts tool handlers.
+The intelligent core that performs multi-system analysis.
 
 | Aspect | Detail |
 |--------|--------|
-| **Runtime** | Azure Functions v4, Python 3.11+ |
-| **Trigger** | HTTP (POST), anonymous auth (Function-level key) |
-| **Input** | AlertPayload JSON body |
-| **Output** | Foundry Agent's structured response (text) |
-| **Timeout** | 60 seconds (configurable via `host.json`) |
-| **Auth to Fabric** | `DefaultAzureCredential` (Function App managed identity) |
-| **Auth to Foundry** | `DefaultAzureCredential` (same managed identity) |
+| **Type** | Prompt agent (no container, no hosting) |
+| **SDK** | `azure-ai-projects` (`AgentsClient`) for deployment |
+| **Invocation** | `POST {projectEndpoint}/openai/v1/responses` (synchronous) |
+| **Model** | `gpt-4o` (configurable) |
+| **Tools** | `fabric_dataagent_preview` + `file_search` (both server-side) |
+| **Input** | Alert text as `input` field in REST request |
+| **Output** | Structured markdown response (context + root cause + actions + summary) |
 
-**Invoke Loop State Machine**:
-```
-INIT → CREATE_THREAD → ADD_MESSAGE → CREATE_RUN → POLLING
-  POLLING → if "requires_action" → EXECUTE_TOOLS → SUBMIT_RESULTS → POLLING
-  POLLING → if "completed" → GET_MESSAGES → RETURN_RESPONSE
-  POLLING → if "failed" → RETURN_ERROR
-```
+**Tool 1: `fabric_dataagent_preview`**
 
-**Tool Handlers** (dispatched when `requires_action`):
+| Property | Value |
+|----------|-------|
+| Type | `fabric_dataagent_preview` |
+| Connected to | Existing Fabric Data Agent (`SG_ManufacturingAgent` from 001) |
+| Connection | Foundry project connection → Microsoft Fabric workspace + Data Agent artifact |
+| Capabilities | Ontology GQL queries, KQL telemetry queries, semantic model queries |
+| Execution | Server-side (Foundry handles internally) |
 
-| Tool Name | Calls | Returns |
-|-----------|-------|---------|
-| `query_ontology` | GQL API: `POST /workspaces/{wsId}/graphqlapis/{ontologyId}/graphql` | GQL query result JSON |
-| `query_telemetry` | KQL API: `POST https://{queryServiceUri}/v1/rest/query` | KQL query result JSON |
-| `get_equipment_context` | Multiple GQL queries (equipment → line → plant → siblings → sensors) | Consolidated context JSON |
+**Tool 2: `file_search`**
 
-**Application Settings** (configured at deploy time):
-| Setting | Source |
-|---------|--------|
-| `FOUNDRY_PROJECT_ENDPOINT` | `config.json` → `foundryAgent.projectEndpoint` |
-| `FOUNDRY_AGENT_ID` | `config.json` → `foundryAgent.agentId` |
-| `FABRIC_WORKSPACE_ID` | `config.json` → `workspace.id` |
-| `FABRIC_ONTOLOGY_ID` | `config.json` → `ontology.id` |
-| `KQL_QUERY_URI` | `config.json` → `kqlDatabase.queryServiceUri` |
-| `KQL_DATABASE_NAME` | `config.json` → `kqlDatabase.name` |
+| Property | Value |
+|----------|-------|
+| Type | `file_search` |
+| Vector store | Contains 8 KB articles (KB-001..KB-008) |
+| File format | Markdown (`.md`) |
+| Upload | At deploy time via `AgentsClient` vector store API |
+| Execution | Server-side (Foundry handles internally) |
 
 ---
 
-### IncidentReport (Delta Table — `FACT_INCIDENTS` in Lakehouse)
+### IncidentReport (Delta Table — `FACT_INCIDENTS` in Lakehouse) — P3
 
-The Foundry Agent's structured output, persisted for audit trail and reporting.
+The Foundry Agent's structured output, persisted for audit trail and reporting. Created by an optional Power Automate step (User Story 6, P3).
 
 | Column | Delta Type | Nullable | Description |
 |--------|-----------|----------|-------------|
@@ -202,8 +171,8 @@ The Foundry Agent's structured output, persisted for audit trail and reporting.
 | `AgentAnalysis` | `STRING` | ✗ | Full context analysis from Foundry Agent |
 | `RecommendedActions` | `STRING` | ✗ | JSON array of prioritized corrective actions |
 | `IncidentSummary` | `STRING` | ✗ | One-line summary from agent |
+| `KBReferences` | `STRING` | ✓ | Comma-separated KB article IDs cited |
 | `ResolutionStatus` | `STRING` | ✗ | Default: `open`. Values: `open`, `acknowledged`, `resolved` |
-| `AgentResponseTimeMs` | `LONG` | ✗ | End-to-end wrapper invocation latency in milliseconds |
 | `CreatedAt` | `TIMESTAMP` | ✗ | Row insertion timestamp |
 
 **Relationships to Existing Schema**:
@@ -221,14 +190,8 @@ The Foundry Agent's structured output, persisted for audit trail and reporting.
 | `agentId` | string \| null | ○ | Agent ID (populated by deploy script) |
 | `agentName` | string | ✓ | Agent display name (default: `SG-FoundryAgent`) |
 | `model` | string | ✓ | Model deployment name (default: `gpt-4o`) |
-
-### AgentWrapperConfig (Configuration — `config.json` `agentWrapper` section)
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `functionUrl` | string \| null | ○ | Azure Function HTTP endpoint URL (populated by deploy script) |
-| `functionAppName` | string | ✓ | Azure Function App name (default: `sg-agent-wrapper`) |
-| `resourceGroup` | string | ✓ | Azure resource group for the Function App |
+| `fabricConnectionId` | string \| null | ○ | Foundry connection ID for Fabric Data Agent (populated manually after portal setup) |
+| `vectorStoreId` | string \| null | ○ | Vector store ID for KB articles (populated by deploy script) |
 
 ### OperationsAgentConfig (Configuration — `config.json` `operationsAgent` section)
 
@@ -255,7 +218,7 @@ The Foundry Agent's structured output, persisted for audit trail and reporting.
 
 ## KQL Table Column Reference (Actual Schema)
 
-These are the actual KQL table columns that the Operations Agent monitors and the wrapper's `query_telemetry` tool queries.
+These are the actual KQL table columns that the Operations Agent monitors.
 
 ### SensorTelemetry
 | Column | KQL Type | Notes |

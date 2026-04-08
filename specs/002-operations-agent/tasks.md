@@ -1,145 +1,171 @@
-# Tasks: Fabric Operations Agent → Power Automate → Azure Function Wrapper → Foundry Agent
+# Tasks: Fabric Operations Agent → Power Automate → Microsoft Foundry Agent
 
 **Input**: Design documents from `/specs/002-operations-agent/`
-**Prerequisites**: plan.md, spec.md, research.md, data-model.md, quickstart.md, contracts/ (alert-payload.md, azure-function-wrapper.md, config-extensions.md, foundry-agent-api.md, operations-agent-def.md)
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
+
+**Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel (different files, no dependencies)
-- **[Story]**: Which user story this task belongs to (US1–US6)
-- Exact file paths included in descriptions
-
-## Deployment Order Constraint
-
-Per `plan.md`, deployment must follow: **Foundry Agent → Azure Function Wrapper → Operations Agent → Power Automate (manual)**. Task phases respect this ordering.
+- **[Story]**: Which user story this task belongs to (e.g., US1, US2, US3)
+- Include exact file paths in descriptions
 
 ---
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-**Purpose**: Create folder structure, extend config, establish project skeleton
+**Purpose**: Extend config.json and create shared artifacts used by all stories
 
-- [ ] T001 Create directory structure: `agent_wrapper/`, `ontologies/SaintGobain/operations-agent/`, `ontologies/SaintGobain/foundry-agent/`
-- [ ] T002 Extend `ontologies/SaintGobain/config.json` with `operationsAgent`, `foundryAgent`, and `agentWrapper` sections per `specs/002-operations-agent/contracts/config-extensions.md`
-- [ ] T003 [P] Add `agent_wrapper/.gitignore` excluding `local.settings.json` and `__pycache__/`
+- [ ] T001 Extend `ontologies/SaintGobain/config.json` with `operationsAgent` and `foundryAgent` sections per `contracts/config-extensions.md` (set null IDs, default thresholds, placeholder `projectEndpoint`)
+- [ ] T002 [P] Create Foundry Agent system prompt in `ontologies/SaintGobain/foundry-agent/system-prompt.md` — include Saint-Gobain domain context, ontology entity model (Plant→Line→Equipment→Sensor), 5 anomaly types, structured response format (Context Analysis, Equipment Hierarchy, Root Cause, Actions, KB References, Summary, Severity), and instructions to always query the Fabric Data Agent AND search the knowledge base before recommending actions
+- [ ] T003 [P] Verify 8 KB articles exist in `ontologies/SaintGobain/foundry-agent/knowledge/` (KB-001 through KB-008) — confirm each has equipment-specific resolution procedures, root cause checklists, and historical incidents per `research.md` Decision 5
 
 ---
 
 ## Phase 2: Foundational (Blocking Prerequisites)
 
-**Purpose**: Shared artifacts consumed by multiple user stories — MUST complete before implementation phases
+**Purpose**: Shared deployment infrastructure and helpers — MUST complete before user story scripts
 
-**⚠️ CRITICAL**: Foundry Agent artifacts and Azure Function scaffolding are needed by both US3 (deploy) and US1/US4 (integration).
+**⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T004 [P] Create `agent_wrapper/requirements.txt` with dependencies: `azure-functions`, `azure-ai-projects`, `azure-identity`, `requests`
-- [ ] T005 [P] Create `agent_wrapper/host.json` with Azure Functions v4 config and 60-second function timeout
-- [ ] T006 [P] Create `ontologies/SaintGobain/foundry-agent/system-prompt.md` — Saint-Gobain manufacturing domain context, ontology entity model (Plant→Line→Equipment→Sensor), relationship types, 5 anomaly types, structured output format specification per `specs/002-operations-agent/contracts/foundry-agent-api.md`
-- [ ] T007 [P] Create `ontologies/SaintGobain/foundry-agent/tools.json` — 3 function-calling tool definitions (`query_ontology`, `query_telemetry`, `get_equipment_context`) with JSON schemas per `specs/002-operations-agent/contracts/foundry-agent-api.md`
+- [ ] T004 Extract Fabric REST API helpers (get workspace token, find item by type+name, create-or-update item with Base64-encoded definition) into reusable functions — follow patterns from existing `deploy/deploy_ontology_definition.py` and `deploy/deploy_data_agent.py`
+- [ ] T005 [P] Add config validation function shared by both deploy scripts: validate `kqlDatabase.id` exists, validate `operationsAgent.thresholds` (temperature_max >0, oee_min/yield_min 0.0–1.0, downtime_max_minutes >0), validate `foundryAgent.projectEndpoint` is a URL and `foundryAgent.model` is non-empty — fail with descriptive error per spec edge case
 
-**Checkpoint**: Foundational artifacts ready — user story implementation can begin
+**Checkpoint**: Foundation ready — user story implementation can now begin
 
 ---
 
-## Phase 3: User Story 3 — Deploy Foundry Agent + Azure Function Wrapper (Priority: P1) 🎯 MVP
+## Phase 3: User Story 1 — Deploy Fabric Operations Agent (Priority: P1) 🎯 MVP
 
-**Goal**: Deploy the Foundry prompt agent in Azure AI Foundry and the Azure Function Wrapper that bridges Power Automate to the agent's async conversation API. This is deployed first per the deployment order (wrapper needs agent ID; Operations Agent chain needs wrapper URL).
+**Goal**: Deploy a Fabric Operations Agent item (`type: OperationsAgent`) that monitors the KQL database for anomalies and triggers a Power Automate custom action.
 
-**Independent Test**: Deploy the Foundry Agent, then invoke it directly via the wrapper's HTTP endpoint with a sample AlertPayload. Verify it returns a structured response with ontology context, root cause analysis, and corrective actions.
+**Independent Test**: Run `deploy/deploy_operations_agent.py`, then verify the item exists in the workspace with correct `Configurations.json` (goals, instructions, dataSources, actions).
 
-### Foundry Agent Deployment
+### Implementation for User Story 1
 
-- [ ] T008 [US3] Implement `deploy/deploy_foundry_agent.py` — create prompt agent via `azure-ai-projects` `AgentsClient`, load system prompt from `ontologies/SaintGobain/foundry-agent/system-prompt.md`, load tool definitions from `tools.json`, configure model from `config.json` → `foundryAgent.model`, save `foundryAgent.agentId` to `config.json`. Idempotent: update in place if agent exists. Use `DefaultAzureCredential`. (FR-011, FR-013)
+- [ ] T006 [US1] Create `deploy/deploy_operations_agent.py` — main deploy script that:
+  1. Reads `ontologies/SaintGobain/config.json` for workspace ID, KQL database ID, and thresholds
+  2. Validates config (call shared validation from T005)
+  3. Generates `Configurations.json` dict with: `goals` (array of 4 manufacturing business objectives), `instructions` (natural-language monitoring rules referencing the 5 anomaly types and threshold values from config), `dataSources` (one `KustoDatabase` entry with `databaseId`), `actions` (one `PowerAutomateAction` with parameters schema: EquipmentId, AnomalyType, Value, Threshold, Severity per `contracts/operations-agent-def.md`), `shouldRun` (from config), `recipient` (from config `recipientUserId`, omit if null)
+  4. Base64-encodes the JSON and calls Fabric REST API `POST /items` (create) or `POST /items/{id}/updateDefinition` (update) — idempotent via list+filter by displayName
+  5. Saves `operationsAgent.id` back to `config.json`
+  6. Uses `DefaultAzureCredential` for auth per constitution
+- [ ] T007 [US1] Create `deploy/Deploy-OperationsAgent.ps1` — PowerShell orchestration wrapper that calls `deploy/deploy_foundry_agent.py` then `deploy/deploy_operations_agent.py` in order, accepts `-OntologyPath` parameter, follows existing `deploy/Deploy-DataAgent.ps1` pattern
+- [ ] T008 [US1] Create `tests/test_operations_agent.py` — verification script that:
+  1. Reads `config.json` for workspace ID and Operations Agent ID
+  2. Calls `GET /workspaces/{wsId}/items/{itemId}` to verify item exists and type is `OperationsAgent`
+  3. Calls `getDefinition` to retrieve and decode `Configurations.json`, verifies goals, dataSources, actions structure
+  4. Prints pass/fail summary
 
-### Azure Function Wrapper
-
-- [ ] T009 [P] [US3] Implement `agent_wrapper/tool_handlers.py` — 3 tool handler functions per `specs/002-operations-agent/contracts/azure-function-wrapper.md`: (1) `query_ontology`: POST to Fabric GQL API with `DefaultAzureCredential` (scope `https://api.fabric.microsoft.com/.default`); (2) `query_telemetry`: POST to KQL Management API with `DefaultAzureCredential` (scope `https://kusto.kusto.windows.net/.default`); (3) `get_equipment_context`: multi-hop GQL traversal (equipment → line → plant → siblings → sensors). Each handler returns JSON; on failure returns `{"error": "..."}`. (FR-010)
-- [ ] T010 [US3] Implement `agent_wrapper/function_app.py` — HTTP-triggered Azure Function (`POST /api/invoke`). Implements the Foundry Agent invoke loop: create thread → add message (AlertPayload JSON) → create run → poll status → if `requires_action` dispatch to `tool_handlers` → submit tool outputs → poll until complete → return structured response. Timeout at 55s returns 408. Error returns 500. Success returns `{"status": "completed", "agentResponseTimeMs": N, "response": "..."}`. (FR-008, FR-009)
-- [ ] T011 [US3] Implement `deploy/deploy_agent_wrapper.py` — deploy Azure Function App via `az functionapp create` CLI (or reuse existing), deploy `agent_wrapper/` code via `az functionapp deployment source config-zip`, configure app settings (FOUNDRY_PROJECT_ENDPOINT, FOUNDRY_AGENT_ID, FABRIC_WORKSPACE_ID, FABRIC_ONTOLOGY_ID, KQL_QUERY_URI, KQL_DATABASE_NAME from `config.json`), enable managed identity, save `agentWrapper.functionUrl` to `config.json`. Idempotent: redeploy overwrites. (FR-018, FR-020)
-
-### Verification
-
-- [ ] T012 [P] [US3] Create `tests/test_foundry_agent.py` — direct Foundry Agent invocation test via `AgentsClient` (bypasses wrapper): create thread, add sample alert message, create run, poll to completion, assert response contains structured sections (Context Analysis, Equipment Hierarchy, Root Cause, Actions)
-- [ ] T013 [US3] Create `tests/test_agent_wrapper.py` — HTTP integration test: POST sample AlertPayload to wrapper endpoint, assert 200 response with `status: "completed"` and non-empty `response` field. Test error path with invalid payload.
-
-**Checkpoint**: Foundry Agent deployed, wrapper functional — can invoke the intelligence layer independently via HTTP
-
----
-
-## Phase 4: User Story 1 — Deploy Fabric Operations Agent (Priority: P1)
-
-**Goal**: Deploy a Fabric Operations Agent RTI item that monitors KQL telemetry and triggers a Power Automate action when anomalies are detected.
-
-**Independent Test**: Deploy the Operations Agent via REST API, verify it appears in the workspace with correct `Configurations.json` (goals, instructions, KQL data source, PowerAutomateAction).
-
-- [ ] T014 [US1] Implement `deploy/deploy_operations_agent.py` — generate `Configurations.json` with manufacturing goals (5 goals), monitoring instructions (5 anomaly types with default thresholds referencing KQL table schemas: SensorTelemetry, EquipmentStatus, ProductionMetrics), `dataSources` pointing to KQL database ID from `config.json`, `PowerAutomateAction` with parameters (EquipmentId, AnomalyType, Value, Threshold, Severity), `shouldRun` from config, optional `recipient`. Create item via `POST /workspaces/{wsId}/items` with `type: OperationsAgent`. Idempotent: find existing by displayName → `updateDefinition`. Save `operationsAgent.id` to `config.json`. Use `DefaultAzureCredential`. (FR-001, FR-002, FR-003, FR-004, FR-016, FR-018, FR-020)
-- [ ] T015 [P] [US1] Write generated `Configurations.json` to `ontologies/SaintGobain/operations-agent/Configurations.json` at deploy time for reference and version control per `specs/002-operations-agent/contracts/operations-agent-def.md`
-- [ ] T016 [US1] Create `tests/test_operations_agent.py` — verify Operations Agent item exists in workspace via `GET /workspaces/{wsId}/items?type=OperationsAgent`, assert displayName matches, assert definition contains expected goals count, KQL database data source, and PowerAutomateAction. (FR-019)
-
-**Checkpoint**: Operations Agent deployed and monitoring KQL data. Ready for Power Automate connection.
+**Checkpoint**: Operations Agent deployed and verified in workspace. Can be tested independently by checking Fabric portal.
 
 ---
 
-## Phase 5: User Story 2 — Configure Power Automate Custom Action (Priority: P1, Manual Setup)
+## Phase 4: User Story 2 — Configure Power Automate Custom Action (Priority: P1)
 
-**Goal**: Power Automate flow bridges Operations Agent triggers to the Azure Function Wrapper. This is a one-time manual setup documented in the quickstart.
+**Goal**: Document the manual Power Automate flow setup that bridges the Operations Agent to the Foundry Agent.
 
-**Independent Test**: Trigger the flow manually with sample parameters, verify it calls the wrapper URL and returns a response.
+**Independent Test**: Follow quickstart steps, trigger the flow manually with sample parameters, verify HTTP call succeeds.
 
-- [ ] T017 [US2] Verify `specs/002-operations-agent/quickstart.md` Step 5 documents: (a) how to copy the Operations Agent connection string from Fabric portal, (b) creating an Automated cloud flow with the Fabric Activator trigger, (c) pasting the connection string, (d) adding the HTTP POST action to the wrapper URL with AlertPayload JSON body including `utcNow()` timestamp, (e) optional follow-up actions (Teams post, incident log). (FR-005, FR-006, FR-007)
-- [ ] T018 [US2] Ensure `deploy/deploy_operations_agent.py` prints the connection string retrieval instructions and wrapper URL after successful deployment to guide the manual Power Automate setup
+### Implementation for User Story 2
 
-**Checkpoint**: Power Automate flow configured — full chain from Operations Agent → wrapper → Foundry Agent is wired.
+- [ ] T009 [US2] Ensure `specs/002-operations-agent/quickstart.md` Step 6 (Configure Power Automate Flow) is complete with: (a) how to get the Operations Agent connection string from Fabric portal, (b) how to create the flow with Fabric Activator trigger, (c) how to add the HTTP POST action to Foundry REST API with exact body template including Power Automate expressions for dynamic parameters per `contracts/alert-payload.md`, (d) optional follow-up actions (Teams post, incident log), (e) how to save the connection string back to `config.json`
+- [ ] T010 [US2] Add a test payload JSON file at `tests/sample_alert_payload.json` containing a sample alert (EquipmentId=SG-EQ-003, AnomalyType=temperature_exceedance, Value=1180, Threshold=1100, Severity=critical) that can be pasted into Power Automate's test runner for manual validation
+
+**Checkpoint**: Power Automate flow documented and testable with sample payload. Manual setup follows quickstart.
+
+---
+
+## Phase 5: User Story 3 — Deploy Foundry Agent with Multi-System Capabilities (Priority: P1)
+
+**Goal**: Deploy a Microsoft Foundry prompt agent with `fabric_dataagent_preview` tool (existing Data Agent) and `file_search` tool (KB articles vector store).
+
+**Independent Test**: Run `deploy/deploy_foundry_agent.py`, then invoke the agent directly via HTTP with a sample alert and verify it returns a structured response with ontology context and KB references.
+
+### Implementation for User Story 3
+
+- [ ] T011 [US3] Create `deploy/deploy_foundry_agent.py` — main deploy script that:
+  1. Reads `config.json` for `foundryAgent` section (projectEndpoint, model, fabricConnectionId, agentName) and validates
+  2. Authenticates via `DefaultAzureCredential` and creates `AgentsClient` from `azure-ai-projects`
+  3. Creates a vector store via the SDK
+  4. Uploads all 8 KB `.md` files from `ontologies/SaintGobain/foundry-agent/knowledge/` to the vector store
+  5. Waits/polls for vector store file processing to complete (all files status `completed`)
+  6. Reads system prompt from `ontologies/SaintGobain/foundry-agent/system-prompt.md`
+  7. Creates (or updates) the prompt agent with: name=`agentName`, model=`model`, instructions=system prompt, tools=[`fabric_dataagent_preview` with `fabricConnectionId`, `file_search`], tool_resources=[vector store for file_search]
+  8. Saves `foundryAgent.agentId` and `foundryAgent.vectorStoreId` to `config.json`
+  9. Idempotent: lists existing agents by name, updates if found, creates if not
+- [ ] T012 [US3] Create `tests/test_foundry_agent.py` — verification + invocation test that:
+  1. Reads `config.json` for Foundry endpoint and agent name
+  2. Sends a `POST /openai/v1/responses` with a sample temperature_exceedance alert for SG-EQ-003 per `contracts/foundry-agent-api.md`
+  3. Verifies response has `status: completed` and `output` contains text
+  4. Prints the agent's structured response (Context Analysis, Root Cause, Actions, KB References)
+  5. Checks that the response mentions SG-EQ-003, equipment hierarchy, and at least one KB article reference
+
+**Checkpoint**: Foundry Agent deployed and verified via direct invocation. Works independently of Operations Agent and Power Automate.
 
 ---
 
 ## Phase 6: User Story 4 — End-to-End Pipeline Validation (Priority: P1)
 
-**Goal**: Validate the complete chain: anomalous telemetry → Operations Agent detection → Power Automate → Azure Function Wrapper → Foundry Agent analysis → structured response.
+**Goal**: Validate the full chain: anomalous telemetry → Operations Agent → Power Automate → Foundry Agent → structured response.
 
-**Independent Test**: Ingest a SensorTelemetry row with Temperature=1200°C, verify the full chain fires and the Foundry Agent produces a response with ontology context.
+**Independent Test**: Ingest a high-temperature telemetry row, wait for the Operations Agent evaluation cycle, verify Power Automate run history, verify Foundry Agent response.
 
-- [ ] T019 [US4] Implement `deploy/Deploy-OperationsAgent.ps1` — PowerShell orchestrator that calls `deploy/deploy_foundry_agent.py`, then `deploy/deploy_agent_wrapper.py`, then `deploy/deploy_operations_agent.py` in deployment order. Accept `-OntologyPath` parameter. Print summary with component URLs and next-step instructions for manual Power Automate setup. (FR-018)
-- [ ] T020 [US4] Create `tests/test_e2e_pipeline.py` — inject anomalous telemetry (Temperature=1200°C for SG-SN-005) into KQL via the existing ingestion pattern, then: (1) call wrapper directly with the expected AlertPayload to verify Foundry Agent response, (2) verify response contains equipment hierarchy resolution for SG-EQ-003 (Coating Robot C1 → Coating Line A → Isover Chemille), root cause analysis, and corrective actions. Assert end-to-end wrapper response < 60 seconds.
+### Implementation for User Story 4
 
-**Checkpoint**: Full pipeline validated. Demo-ready (pending PA manual setup).
+- [ ] T013 [US4] Create `tests/test_e2e_pipeline.py` — end-to-end validation script that:
+  1. Reads `config.json` for workspace, KQL database, and Foundry details
+  2. Ingests a SensorTelemetry row with Temperature=1200°C for SG-SN-001 via KQL `.ingest inline` (reuse pattern from `deploy/ingest_sample_telemetry.py`)
+  3. Prints instructions: "Check Teams for notification from Operations Agent (1–5 min evaluation cycle)"
+  4. Prints instructions: "Check Power Automate run history at make.powerautomate.com"
+  5. Optionally invokes the Foundry Agent directly with the same alert parameters as a shortcut to verify Foundry Agent readiness
+  6. Prints expected end-to-end latency note (<5 min)
+- [ ] T014 [US4] Update `deploy/Deploy-OperationsAgent.ps1` to optionally run `tests/test_operations_agent.py` and `tests/test_foundry_agent.py` after deployment when `-Validate` switch is passed
+
+**Checkpoint**: Full pipeline validated. Demo-ready.
 
 ---
 
 ## Phase 7: User Story 5 — Configure Alert Thresholds & Agent Goals (Priority: P2)
 
-**Goal**: Make thresholds configurable via `config.json` so different plants or domains can reuse the Operations Agent pattern without code changes.
+**Goal**: Make Operations Agent thresholds configurable via `config.json` without code changes.
 
-**Independent Test**: Set custom thresholds in `config.json`, redeploy, verify `Configurations.json` instructions reflect the new thresholds.
+**Independent Test**: Change a threshold in config.json, re-deploy, verify the `Configurations.json` reflects the new value.
 
-- [ ] T021 [US5] Extend `deploy/deploy_operations_agent.py` to read thresholds from `config.json` → `operationsAgent.thresholds` (temperature_max, downtime_max_minutes, oee_min, yield_min, fault_statuses). Apply sensible defaults when the section or individual keys are missing: temperature_max=1100, downtime_max_minutes=150, oee_min=0.75, yield_min=0.85, fault_statuses=["Fault","Maintenance"]. (FR-014)
-- [ ] T022 [US5] Add config validation in `deploy/deploy_operations_agent.py` — temperature_max > 0, oee_min between 0.0–1.0, yield_min between 0.0–1.0, downtime_max_minutes > 0. Fail with descriptive error on invalid values. Also validate `kqlDatabase.id` exists. (FR-014, contracts/config-extensions.md validation rules)
-- [ ] T023 [US5] Parameterize the `instructions` string template in `deploy/deploy_operations_agent.py` to interpolate configured threshold values into the monitoring instructions (e.g., "Alert when Value > {temperature_max} for temperature sensors")
+### Implementation for User Story 5
 
-**Checkpoint**: Thresholds are configurable. Redeployment with new values updates the agent's behavior.
+- [ ] T015 [US5] Enhance the `Configurations.json` generation logic in `deploy/deploy_operations_agent.py` (from T006) to template all threshold values from `config.json → operationsAgent.thresholds` into the `instructions` string — temperature_max, downtime_max_minutes, oee_min, yield_min, fault_statuses list
+- [ ] T016 [US5] Add fallback defaults in `deploy/deploy_operations_agent.py` when `thresholds` section is missing from config: `temperature_max=1100, downtime_max_minutes=150, oee_min=0.75, yield_min=0.85, fault_statuses=["Fault","Maintenance"]`
+- [ ] T017 [US5] Add a threshold validation test to `tests/test_operations_agent.py` that decodes the deployed `Configurations.json` and asserts the `instructions` text contains the configured threshold values
+
+**Checkpoint**: Thresholds can be customized via config and verified after deployment.
 
 ---
 
 ## Phase 8: User Story 6 — Foundry Agent Multi-System Actions (Priority: P3)
 
-**Goal**: Extend the Foundry Agent to log incidents, generate work orders, and send Teams adaptive cards — enabling fully automated incident response.
+**Goal**: Extend the Foundry Agent to generate structured incident reports that can be logged to the Lakehouse `FACT_INCIDENTS` Delta table.
 
-**Independent Test**: Invoke the wrapper with a critical alert, verify an incident record is written to `FACT_INCIDENTS` and the response includes a work order payload.
+**Independent Test**: Invoke the Foundry Agent and verify the response includes structured fields suitable for writing to the FACT_INCIDENTS schema.
 
-- [ ] T024 [P] [US6] Add incident logging in `agent_wrapper/function_app.py` — after receiving the Foundry Agent's completed response, write a row to the Lakehouse `FACT_INCIDENTS` Delta table via the Fabric Lakehouse API (IncidentId, Timestamp, AnomalyType, Severity, EquipmentId, PlantId, LineId, TriggeringValue, ThresholdValue, AgentAnalysis, RecommendedActions, IncidentSummary) per `specs/002-operations-agent/data-model.md`. (FR-012)
-- [ ] T025 [P] [US6] Extend `ontologies/SaintGobain/foundry-agent/system-prompt.md` — add instructions for generating work order payloads (equipment ID, line, plant, maintenance type, priority, estimated duration, description from root cause) and structured incident reports suitable for persistence
-- [ ] T026 [US6] Add Teams adaptive card formatting capability — when Severity is "critical", the wrapper or PA flow formats the Foundry Agent's incident summary as a Teams adaptive card JSON payload per acceptance scenario US6-3
+### Implementation for User Story 6
 
-**Checkpoint**: Full multi-system incident response — detection, analysis, logging, notification, work order recommendation.
+- [ ] T018 [US6] Create `FACT_INCIDENTS` Delta table definition in `ontologies/SaintGobain/kql/create-incidents-table.sql` with columns per `data-model.md → IncidentReport` entity: IncidentId, Timestamp, AnomalyType, Severity, EquipmentId, PlantId, LineId, TriggeringValue, Threshold, AgentAnalysis, RecommendedActions, IncidentSummary, KBReferences, ResolutionStatus, CreatedAt
+- [ ] T019 [US6] Update the Foundry Agent system prompt in `ontologies/SaintGobain/foundry-agent/system-prompt.md` to include an additional output section: `## Incident Record` with JSON fields matching the `FACT_INCIDENTS` schema, so Power Automate can parse and write the incident
+- [ ] T020 [US6] Document in `specs/002-operations-agent/quickstart.md` (add Step 6d detail) how to configure the optional Power Automate action to parse the Foundry Agent response and write an incident row to the Lakehouse via the Fabric REST API or Lakehouse SQL endpoint
+
+**Checkpoint**: Foundry Agent outputs are compatible with FACT_INCIDENTS. Power Automate can optionally persist incidents.
 
 ---
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-**Purpose**: Documentation, cleanup, and validation across all components
+**Purpose**: Improvements that affect multiple user stories
 
-- [ ] T027 [P] Update `README.md` with 002-operations-agent deployment instructions and architecture diagram reference
-- [ ] T028 [P] Verify all deploy scripts follow existing patterns: `--ontology-path` argument, `DefaultAzureCredential`, config load/save, idempotent create-or-update
-- [ ] T029 Run `specs/002-operations-agent/quickstart.md` end-to-end validation — execute Steps 1–8 on a fresh environment to confirm documentation accuracy
+- [ ] T021 [P] Add inline comments and a module docstring to `deploy/deploy_operations_agent.py` and `deploy/deploy_foundry_agent.py` explaining the three-tier architecture
+- [ ] T022 [P] Run `specs/002-operations-agent/quickstart.md` end-to-end on a clean environment and fix any gaps in the step-by-step instructions
+- [ ] T023 Update `README.md` with a section on the Operations Agent feature: architecture diagram reference, deployment command (`Deploy-OperationsAgent.ps1`), and pointer to `specs/002-operations-agent/quickstart.md`
 
 ---
 
@@ -147,119 +173,71 @@ Per `plan.md`, deployment must follow: **Foundry Agent → Azure Function Wrappe
 
 ### Phase Dependencies
 
-```
-Phase 1 (Setup) ──► Phase 2 (Foundational) ──┬──► Phase 3 (US3: Foundry + Wrapper)
-                                               │          │
-                                               │          ▼
-                                               │   Phase 4 (US1: Operations Agent)
-                                               │          │
-                                               │          ▼
-                                               │   Phase 5 (US2: Power Automate — manual)
-                                               │          │
-                                               │          ▼
-                                               │   Phase 6 (US4: E2E Validation)
-                                               │
-                                               ├──► Phase 7 (US5: Thresholds) — can start after Phase 4
-                                               │
-                                               └──► Phase 8 (US6: Multi-System Actions) — can start after Phase 3
-                                               
-Phase 9 (Polish) ──► after all desired phases complete
-```
-
-### Deployment Order (Within Phases 3–5)
-
-1. **Foundry Agent** (T008) → must exist before wrapper deployment
-2. **Azure Function Wrapper** (T009–T011) → must exist before PA can call it
-3. **Operations Agent** (T014) → can be created independently, but PA setup needs wrapper URL
-4. **Power Automate** (T017–T018) → manual, needs both Operations Agent connection string and wrapper URL
+- **Setup (Phase 1)**: No dependencies — can start immediately
+- **Foundational (Phase 2)**: Depends on Setup (T001 for config structure) — BLOCKS all user stories
+- **US1 (Phase 3)**: Depends on Phase 2; produces the Fabric Operations Agent
+- **US2 (Phase 4)**: Depends on Phase 3 (needs Operations Agent connection string); documentation-only
+- **US3 (Phase 5)**: Depends on Phase 2 only (config + validation); can run in PARALLEL with US1
+- **US4 (Phase 6)**: Depends on US1 + US2 + US3 (all three components must be deployed)
+- **US5 (Phase 7)**: Depends on US1 (enhances the Operations Agent deploy script)
+- **US6 (Phase 8)**: Depends on US3 (extends Foundry Agent prompt and adds FACT_INCIDENTS)
+- **Polish (Phase 9)**: Depends on US1–US4 being complete
 
 ### User Story Dependencies
 
-- **US3 (Foundry + Wrapper)**: Can start after Phase 2 — **no dependencies on other stories**
-- **US1 (Operations Agent)**: Can start after Phase 2 — independent, but deploy order suggests after US3
-- **US2 (Power Automate)**: Depends on US1 (connection string) and US3 (wrapper URL)
-- **US4 (E2E Validation)**: Depends on US1, US2, US3 all deployed
-- **US5 (Thresholds)**: Depends on US1 (extends deploy script) — can proceed independently of US3
-- **US6 (Multi-System Actions)**: Depends on US3 (extends wrapper and prompt)
+```
+Phase 1 (Setup)
+  └─► Phase 2 (Foundational)
+       ├─► US1 (Ops Agent)  ◄── can start immediately after Phase 2
+       │    └─► US2 (Power Automate docs)
+       │    └─► US5 (Configurable thresholds)
+       ├─► US3 (Foundry Agent) ◄── can start in PARALLEL with US1
+       │    └─► US6 (Multi-system actions)
+       └─► US4 (E2E validation) ◄── requires US1 + US2 + US3
+            └─► Phase 9 (Polish)
+```
 
 ### Parallel Opportunities
 
-- **Phase 2**: All 4 tasks (T004–T007) run in parallel — different files, no dependencies
-- **Phase 3**: T009 (tool_handlers.py) in parallel with T008 (deploy_foundry_agent.py); T012 in parallel with T013
-- **Phase 4**: T015 in parallel with T014/T016
-- **Phase 7**: T021 and T022 can proceed in parallel (different concerns in same file — apply sequentially)
-- **Phase 8**: T024 and T025 in parallel (different files)
-- **Phase 9**: T027 and T028 in parallel
-
----
-
-## Parallel Example: Phase 3 (US3)
-
-```bash
-# Batch 1 — Agent deploy & tool handlers (parallel, different files):
-Task T008: "Implement deploy/deploy_foundry_agent.py"
-Task T009: "Implement agent_wrapper/tool_handlers.py"
-
-# Batch 2 — Wrapper app (depends on T009 for imports):
-Task T010: "Implement agent_wrapper/function_app.py"
-
-# Batch 3 — Wrapper deploy (depends on T008 agent ID + T010 code):
-Task T011: "Implement deploy/deploy_agent_wrapper.py"
-
-# Batch 4 — Tests (parallel, different files):
-Task T012: "Create tests/test_foundry_agent.py"
-Task T013: "Create tests/test_agent_wrapper.py"
-```
+After Phase 2 completes:
+- **US1** (deploy_operations_agent.py) and **US3** (deploy_foundry_agent.py) can be implemented in parallel — they are independent scripts targeting different services
+- **T002** and **T003** in Phase 1 are parallelizable
+- **T004** and **T005** in Phase 2 are parallelizable
+- **T021**, **T022**, **T023** in Phase 9 are parallelizable
 
 ---
 
 ## Implementation Strategy
 
-### MVP First (Phase 1 → Phase 2 → Phase 3 → Phase 4)
+### MVP First (US1 + US3 → US4)
 
-1. Complete Phase 1: Setup — config extensions, folder structure
-2. Complete Phase 2: Foundational — shared artifacts (system prompt, tools, host.json)
-3. Complete Phase 3: US3 — Foundry Agent + Azure Function Wrapper deployed and testable
-4. Complete Phase 4: US1 — Operations Agent deployed with default thresholds
-5. **STOP and VALIDATE**: Test wrapper directly with `curl` / `test_agent_wrapper.py`
-6. Manual: Wire Power Automate (Phase 5 / US2)
-7. Validate E2E (Phase 6 / US4)
+1. Complete Phase 1: Setup (config + system prompt + KB check)
+2. Complete Phase 2: Foundational (helpers + validation)
+3. Complete US1: Deploy Operations Agent → verify in Fabric portal
+4. Complete US3: Deploy Foundry Agent → invoke directly via REST
+5. Complete US2: Wire Power Automate (manual, documented)
+6. Complete US4: End-to-end validation
+7. **STOP and DEMO**: Full pipeline working
 
 ### Incremental Delivery
 
-1. Setup + Foundational → skeleton ready
-2. US3 (Foundry + Wrapper) → intelligence layer testable independently → **Demo: "Foundry Agent analyzes an alert"**
-3. US1 (Operations Agent) → monitoring active → **Demo: "Agent detects anomaly in KQL"**
-4. US2 (Power Automate) → chain wired → **Demo: "Full pipeline from anomaly to analysis"**
-5. US4 (E2E) → validated → **Demo: "End-to-end with telemetry injection"**
-6. US5 (Thresholds) → configurable → **Reuse: "Different plant, different thresholds"**
-7. US6 (Actions) → full automation → **Demo: "Incident logged, work order created"**
+1. Setup + Foundational → infrastructure ready
+2. US1 (Ops Agent) → detects anomalies, sends Teams notifications
+3. US3 (Foundry Agent) → intelligent analysis via direct invocation
+4. US2 (Power Automate) → bridges the two agents
+5. US4 (E2E) → full demo-ready pipeline
+6. US5 (Thresholds) → configurable for other plants/domains
+7. US6 (Incidents) → audit trail and downstream actions
 
 ---
 
-## Summary
-
-| Metric | Count |
-|--------|-------|
-| **Total tasks** | 29 |
-| **Setup** | 3 (T001–T003) |
-| **Foundational** | 4 (T004–T007) |
-| **US3 (Foundry + Wrapper, P1)** | 6 (T008–T013) |
-| **US1 (Operations Agent, P1)** | 3 (T014–T016) |
-| **US2 (Power Automate, P1)** | 2 (T017–T018) |
-| **US4 (E2E Validation, P1)** | 2 (T019–T020) |
-| **US5 (Thresholds, P2)** | 3 (T021–T023) |
-| **US6 (Multi-System Actions, P3)** | 3 (T024–T026) |
-| **Polish** | 3 (T027–T029) |
-| **Parallel opportunities** | 12 tasks marked [P] |
-| **Suggested MVP scope** | Phase 1 + 2 + 3 + 4 (16 tasks) |
-
 ## Notes
 
-- [P] tasks = different files, no dependencies on incomplete tasks
+- [P] tasks = different files, no dependencies
 - [Story] label maps task to specific user story for traceability
-- Power Automate (US2) is a **documented manual step** — no deploy script
-- Deployment order: Foundry Agent → Wrapper → Operations Agent → PA (manual)
-- All deploy scripts use `DefaultAzureCredential` and `--ontology-path` argument
+- Power Automate (US2) is documentation-only — manual setup in portal
+- No Azure Function, no custom tool handlers — architecture is Fabric RTI + Power Automate + Foundry native tools
+- All deploy scripts use `DefaultAzureCredential` per constitution
+- All deploy scripts are idempotent (create-or-update)
+- KB articles already exist in repo — T003 is a verification step, not creation
 - Commit after each task or logical group
-- Stop at any checkpoint to validate the story independently

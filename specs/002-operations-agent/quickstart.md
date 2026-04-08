@@ -1,24 +1,22 @@
-# Quickstart: Fabric Operations Agent → Power Automate → Azure Function Wrapper → Foundry Agent
+# Quickstart: Fabric Operations Agent → Power Automate → Foundry Agent
 
 **Feature**: `002-operations-agent` | **Date**: 2026-04-08
 
 ## Prerequisites
 
-1. **001-ontology-e2e deployed**: Workspace, Lakehouse, Eventhouse, KQL tables, ontology, semantic model, and data agent must all be operational.
+1. **001-ontology-e2e deployed**: Workspace, Lakehouse, Eventhouse, KQL tables, ontology, semantic model, and Data Agent must all be operational.
 2. **KQL telemetry data exists**: Either from `deploy/ingest_sample_telemetry.py` or the live simulator.
 3. **Fabric Operations Agent (preview) enabled**: Fabric admin must enable the Operations Agent preview feature on the tenant, and Copilot/Azure OpenAI permissions must be granted.
-4. **Azure AI Foundry project**: A Foundry project must exist in the same Azure region. You need the project endpoint URL.
+4. **Azure AI Foundry project**: A Foundry project must exist in the same Azure tenant. You need the project endpoint URL.
 5. **Model deployment**: A `gpt-4o` model (or equivalent) must be deployed in the Foundry project.
-6. **Azure subscription**: For the Azure Function App (can be the same subscription as Fabric capacity).
-7. **Azure Functions Core Tools**: Installed locally for testing (`npm install -g azure-functions-core-tools@4`).
-8. **Power Automate license**: Microsoft 365 license with Power Automate and the Fabric Activator connector.
-9. **Fabric Operations Agent Teams app**: Installed for the recipient user.
-10. **Python packages**: `azure-identity`, `azure-ai-projects`, `azure-functions` installed.
-11. **Azure CLI authenticated**: `az login` with permissions to the Fabric workspace, Foundry project, and Azure subscription.
+6. **Power Automate license**: Microsoft 365 license with Power Automate and the Fabric Activator connector.
+7. **Fabric Operations Agent Teams app**: Installed for the recipient user.
+8. **Python packages**: `azure-identity`, `azure-ai-projects` installed.
+9. **Azure CLI authenticated**: `az login` with permissions to the Fabric workspace and Foundry project.
 
 ## Step 1: Configure config.json
 
-Add the Operations Agent, Foundry Agent, and Agent Wrapper sections to `ontologies/SaintGobain/config.json`:
+Add the Operations Agent and Foundry Agent sections to `ontologies/SaintGobain/config.json`:
 
 ```json
 {
@@ -40,137 +38,140 @@ Add the Operations Agent, Foundry Agent, and Agent Wrapper sections to `ontologi
     "projectEndpoint": "https://<region>.api.azureml.ms/agents/v1.0/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.MachineLearningServices/workspaces/<project>",
     "agentId": null,
     "agentName": "SG-FoundryAgent",
-    "model": "gpt-4o"
-  },
-  "agentWrapper": {
-    "functionUrl": null,
-    "functionAppName": "sg-agent-wrapper",
-    "resourceGroup": "<your-resource-group>"
+    "model": "gpt-4o",
+    "fabricConnectionId": null,
+    "vectorStoreId": null
   }
 }
 ```
 
-Replace placeholders with your Azure AI Foundry project details and Azure resource group name.
+Replace placeholders with your Azure AI Foundry project details.
 
-## Step 2: Deploy Foundry Agent
+## Step 2: Publish the Fabric Data Agent (⚠️ MANUAL STEP)
 
-```bash
-python deploy/deploy_foundry_agent.py --ontology-path ontologies/SaintGobain
-```
+The existing Fabric Data Agent (`SG_ManufacturingAgent`) must be in **Published** state for the Foundry Agent to connect to it.
 
-This creates the Foundry prompt agent with:
-- Saint-Gobain manufacturing system prompt
-- Function-calling tools: `query_ontology`, `query_telemetry`, `get_equipment_context`
-- Saves `foundryAgent.agentId` to `config.json`
+1. Open the Fabric portal → navigate to your workspace (`SG-Manufacturing-Ontology`)
+2. Find the Data Agent item (`SG_ManufacturingAgent`)
+3. Open it → click **Publish** in the toolbar
+4. Confirm the publish action
 
-**Must be deployed first** — the agent ID is needed by the wrapper.
+**Why manual?** The Fabric REST API does not support the publish action programmatically.
 
-## Step 3: Deploy Azure Function Wrapper
+## Step 3: Create Foundry-Fabric Connection (⚠️ MANUAL STEP)
 
-```bash
-python deploy/deploy_agent_wrapper.py --ontology-path ontologies/SaintGobain
-```
+Create a connection in the Foundry project that links to the Fabric Data Agent.
 
-This:
-1. Creates (or reuses) a Function App in Azure via `az functionapp create`
-2. Configures application settings: Foundry endpoint, agent ID, workspace ID, ontology ID, KQL endpoint
-3. Deploys the `agent_wrapper/` code to the Function App
-4. Enables managed identity and assigns Fabric API permissions
-5. Saves `agentWrapper.functionUrl` to `config.json`
+1. Go to [Azure AI Foundry](https://ai.azure.com) → open your project
+2. Navigate to **Connected Resources** (or **Management Center → Connected Resources**)
+3. Click **+ New connection** → select **Microsoft Fabric**
+4. Authenticate and select:
+   - Workspace: `SG-Manufacturing-Ontology`
+   - Artifact: `SG_ManufacturingAgent` (the published Data Agent)
+5. Save the connection
+6. Copy the **connection ID** (GUID) and add it to `config.json` → `foundryAgent.fabricConnectionId`
 
-**Local testing** (optional, before cloud deploy):
-```bash
-cd agent_wrapper
-func start
-# Then POST to http://localhost:7071/api/invoke with an AlertPayload JSON body
-```
+**Why manual?** The Foundry-Fabric connection requires interactive OAuth consent that cannot be automated via REST API.
 
-## Step 4: Deploy Operations Agent
+## Step 4: Deploy Foundry Agent
 
 ```bash
-python deploy/deploy_operations_agent.py --ontology-path ontologies/SaintGobain
+python deploy/deploy_foundry_agent.py
 ```
 
 This:
-1. Reads thresholds from `config.json`
+1. Reads `config.json` for Foundry project endpoint, model, and Fabric connection ID
+2. Creates a vector store and uploads 8 KB articles from `ontologies/SaintGobain/foundry-agent/knowledge/`
+3. Waits for vector store file processing to complete
+4. Creates (or updates) a prompt agent with:
+   - Saint-Gobain manufacturing system prompt
+   - `fabric_dataagent_preview` tool connected to the Fabric Data Agent
+   - `file_search` tool with the KB articles vector store
+5. Saves `foundryAgent.agentId` and `foundryAgent.vectorStoreId` to `config.json`
+
+## Step 5: Deploy Operations Agent
+
+```bash
+python deploy/deploy_operations_agent.py
+```
+
+This:
+1. Reads thresholds from `config.json` → `operationsAgent.thresholds`
 2. Generates `Configurations.json` with goals, instructions, KQL data source, and Power Automate action
 3. Creates (or updates) the Operations Agent Fabric item via REST API
 4. Saves `operationsAgent.id` to `config.json`
 
-## Step 5: Configure Power Automate Flow (⚠️ MANUAL STEP)
+## Step 6: Configure Power Automate Flow (⚠️ MANUAL STEP)
 
 This step **cannot be fully automated** — it requires interactive setup in the Power Automate portal.
 
-### 5a. Get the Operations Agent Connection String
+### 6a. Get the Operations Agent Connection String
 
 1. Open the Fabric portal → navigate to your workspace
 2. Find the Operations Agent item (`SG-OperationsAgent`)
 3. Open the item → go to **Settings** → **Actions**
 4. Copy the **connection string** for the Power Automate action
 
-### 5b. Create the Power Automate Flow
+### 6b. Create the Power Automate Flow
 
 1. Go to [make.powerautomate.com](https://make.powerautomate.com)
 2. Create a new **Automated cloud flow**
 3. Search for the **Fabric Activator** trigger connector
-4. Paste the connection string from step 5a
+4. Paste the connection string from step 6a
 5. The trigger will show the dynamic parameters: `EquipmentId`, `AnomalyType`, `Value`, `Threshold`, `Severity`
 
-### 5c. Add the HTTP Action (Call Azure Function Wrapper)
+### 6c. Add the HTTP Action (Call Foundry Agent)
 
-1. Add a new action: **HTTP**
+1. Add a new action: **HTTP** (or **HTTP with Azure AD** for managed auth)
 2. Method: `POST`
-3. URI: The wrapper Function URL from `config.json` → `agentWrapper.functionUrl` (e.g., `https://sg-agent-wrapper.azurewebsites.net/api/invoke`)
-4. Headers:
+3. URI: `{foundryAgent.projectEndpoint}/openai/v1/responses`
+   (e.g., `https://eastus2.api.azureml.ms/agents/v1.0/subscriptions/.../openai/v1/responses`)
+4. Authentication: Azure AD → Resource: `https://ml.azure.com` (or configure as "HTTP with Azure AD" connector)
+5. Headers:
    - `Content-Type`: `application/json`
-   - `x-functions-key`: `<function-key>` (from Azure Function App → Keys)
-5. Body:
+6. Body:
    ```json
    {
-     "EquipmentId": "@{triggerOutputs()?['body/EquipmentId']}",
-     "AnomalyType": "@{triggerOutputs()?['body/AnomalyType']}",
-     "Value": @{triggerOutputs()?['body/Value']},
-     "Threshold": @{triggerOutputs()?['body/Threshold']},
-     "Severity": "@{triggerOutputs()?['body/Severity']}",
-     "Timestamp": "@{utcNow()}"
+     "input": "Manufacturing alert received.\nEquipment: @{triggerOutputs()?['body/EquipmentId']}\nAnomaly: @{triggerOutputs()?['body/AnomalyType']}\nValue: @{triggerOutputs()?['body/Value']}\nThreshold: @{triggerOutputs()?['body/Threshold']}\nSeverity: @{triggerOutputs()?['body/Severity']}\nTimestamp: @{utcNow()}\n\nAnalyze this alert using the Fabric Data Agent for ontology context and the knowledge base for resolution procedures. Provide: equipment hierarchy, root cause hypothesis, corrective actions (immediate/short-term/long-term), and incident summary.",
+     "agent_reference": {
+       "name": "SG-FoundryAgent"
+     },
+     "tool_choice": "auto"
    }
    ```
 
-### 5d. (Optional) Add Follow-Up Actions
+### 6d. (Optional) Add Follow-Up Actions
 
-- **Post to Teams**: Add a "Post message in a chat or channel" action with the wrapper's response (Foundry Agent analysis)
+- **Post to Teams**: Add a "Post message in a chat or channel" action with the Foundry Agent's response
 - **Log incident**: Add an HTTP action to write the incident to the Lakehouse `FACT_INCIDENTS` table via the Fabric Lakehouse API
 
-### 5e. Save and Test
+### 6e. Save and Test
 
 1. Save the flow
 2. Copy the Power Automate connection string back to `config.json` → `operationsAgent.powerAutomateConnectionString` (for documentation)
 3. Test by running the flow manually with sample parameters
 
-## Step 6: Deploy Full Stack (Orchestration)
+## Step 7: Deploy Full Stack (Orchestration)
 
-If running everything together:
+If running everything together (Steps 4 + 5):
 
 ```powershell
 .\deploy\Deploy-OperationsAgent.ps1 -OntologyPath "ontologies/SaintGobain"
 ```
 
-This runs Steps 2, 3, and 4 in order. Step 5 (Power Automate) must still be done manually.
+This runs Steps 4 and 5 in order. Steps 2, 3, and 6 (manual) must be done separately.
 
-## Step 7: Verify Deployment
+## Step 8: Verify Deployment
 
 ```bash
 # Check Operations Agent was created in workspace
 python tests/test_operations_agent.py
 
-# Test Azure Function Wrapper with a sample alert
-python tests/test_agent_wrapper.py
-
-# Test Foundry Agent directly (bypasses wrapper)
+# Test Foundry Agent directly via REST API (bypasses Ops Agent + Power Automate)
 python tests/test_foundry_agent.py
 ```
 
-## Step 8: Test End-to-End
+## Step 9: Test End-to-End
 
 Inject anomalous telemetry and verify the full pipeline:
 
@@ -182,63 +183,35 @@ Expected chain of events:
 1. Operations Agent detects temperature exceedance in next evaluation cycle
 2. Operations Agent sends Teams notification to recipient
 3. Operations Agent triggers Power Automate action with parameters
-4. Power Automate flow calls Azure Function Wrapper via HTTP POST
-5. Wrapper creates Foundry Agent thread, adds alert as message, creates run
-6. Wrapper polls run — Foundry Agent requests tool calls → wrapper executes tools (GQL, KQL)
-7. Wrapper submits tool results, polls until completion
-8. Wrapper returns structured response to Power Automate
-9. (If configured) Flow logs incident to FACT_INCIDENTS table
+4. Power Automate flow calls Foundry REST API with alert context
+5. Foundry Agent queries Data Agent for ontology/telemetry context (server-side)
+6. Foundry Agent searches KB articles for resolution procedures (server-side)
+7. Foundry Agent returns structured response to Power Automate
+8. (If configured) Flow posts summary to Teams / logs incident
 
-**Note**: End-to-end latency is dominated by the Operations Agent's evaluation cycle (1–5 minutes from data ingestion to action trigger). The wrapper + Foundry Agent response adds ~10–30 seconds.
+**Note**: End-to-end latency is dominated by the Operations Agent's evaluation cycle (1–5 minutes from data ingestion to action trigger). The Foundry Agent response adds ~10–30 seconds.
+
+## Deployment Order Summary
+
+| Step | Script/Action | Automated? | Depends On |
+|------|--------------|------------|------------|
+| 1 | Configure `config.json` | Manual | — |
+| 2 | Publish Fabric Data Agent | Manual (portal) | 001 deployed |
+| 3 | Create Foundry-Fabric connection | Manual (portal) | Step 2 |
+| 4 | `deploy/deploy_foundry_agent.py` | ✅ Script | Steps 1, 3 |
+| 5 | `deploy/deploy_operations_agent.py` | ✅ Script | Step 1 |
+| 6 | Wire Power Automate flow | Manual (portal) | Steps 4, 5 |
 
 ## Individual Component Testing
 
 ```bash
-# Test wrapper directly (bypasses Operations Agent + Power Automate)
-curl -X POST https://sg-agent-wrapper.azurewebsites.net/api/invoke \
-  -H "Content-Type: application/json" \
-  -H "x-functions-key: <key>" \
-  -d '{"EquipmentId":"SG-EQ-003","AnomalyType":"temperature_exceedance","Value":1180,"Threshold":1100,"Severity":"critical","Timestamp":"2026-04-08T14:30:00Z"}'
+# Test Foundry Agent directly (bypasses Ops Agent + Power Automate)
+# Uses the Foundry REST API to invoke the agent with a sample alert
+python tests/test_foundry_agent.py
 
-# Test Foundry Agent directly (bypasses all layers)
-python tests/test_foundry_agent.py --alert '{"EquipmentId":"SG-EQ-003","AnomalyType":"temperature_exceedance","Value":1180,"Threshold":1100,"Severity":"critical"}'
+# Test Operations Agent exists and is configured correctly
+python tests/test_operations_agent.py
 
-# Show Operations Agent definition
-python tests/test_operations_agent.py --show-definition
+# Inject anomalous telemetry and verify full chain
+python tests/test_e2e_pipeline.py
 ```
-
-## Configuration Tuning
-
-### Adjust thresholds
-Edit `config.json` `operationsAgent.thresholds` and re-deploy:
-```bash
-python deploy/deploy_operations_agent.py --ontology-path ontologies/SaintGobain
-```
-
-### Pause monitoring
-Set `operationsAgent.shouldRun` to `false` in `config.json` and re-deploy.
-
-### Change Foundry Agent model
-Edit `config.json` `foundryAgent.model` and re-deploy:
-```bash
-python deploy/deploy_foundry_agent.py --ontology-path ontologies/SaintGobain
-```
-
-### Update wrapper settings
-After changing config, re-deploy the wrapper to update application settings:
-```bash
-python deploy/deploy_agent_wrapper.py --ontology-path ontologies/SaintGobain
-```
-
-## Troubleshooting
-
-| Symptom | Check |
-|---------|-------|
-| Operations Agent not triggering | Verify `shouldRun: true` in definition. Check if Fabric capacity is running. Verify KQL data exists with anomalous values. |
-| Power Automate flow not running | Check flow run history at make.powerautomate.com. Verify connection string is valid. |
-| Wrapper returns 500 | Check Azure Function logs (`az functionapp log tail`). Verify managed identity has Fabric API access. |
-| Wrapper returns timeout | Foundry Agent may be slow — increase `functionTimeout` in `host.json`. Check Foundry project quota. |
-| Foundry Agent returns generic response | Check tool handlers are executing correctly. Verify GQL and KQL endpoints are reachable from the Function App. |
-| No Teams notifications | Verify `recipientUserId` is set. Verify Fabric Operations Agent Teams app is installed for the user. |
-| `query_ontology` tool fails | Check `FABRIC_ONTOLOGY_ID` app setting. Verify managed identity can call GQL API. |
-| `query_telemetry` tool fails | Check `KQL_QUERY_URI` app setting. Verify managed identity has KQL database access. |

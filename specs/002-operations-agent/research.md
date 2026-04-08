@@ -1,4 +1,4 @@
-# Research: Fabric Operations Agent → Power Automate → Azure Function Wrapper → Microsoft Foundry Agent
+# Research: Fabric Operations Agent → Power Automate → Microsoft Foundry Agent
 
 **Feature**: `002-operations-agent` | **Date**: 2026-04-08
 
@@ -35,15 +35,18 @@
 
 ---
 
-## Decision 2: Power Automate as Integration Bridge
+## Decision 2: Power Automate as Integration Bridge (Direct Foundry Call)
 
-**Decision**: Use a Power Automate flow as the bridge between the Fabric Operations Agent and the Azure Function Wrapper. The Operations Agent triggers a `PowerAutomateAction` custom action, which invokes a Power Automate flow. The flow calls the Azure Function Wrapper via HTTP POST.
+**Decision**: Use a Power Automate flow as the bridge between the Fabric Operations Agent and the Foundry Agent. The flow receives alert parameters from the Operations Agent's `PowerAutomateAction`, then calls the Foundry Agent **directly** via the Foundry REST API (`POST {projectEndpoint}/openai/v1/responses`) — a single synchronous HTTP call.
 
 **Rationale**:
 - The Operations Agent's action mechanism supports `PowerAutomateAction` natively — this is the designed integration point for custom logic beyond Teams notifications.
+- The Foundry REST API endpoint `/openai/v1/responses` is a **synchronous, stateless HTTP call**: send the alert as `input`, specify the agent via `agent_reference`, and get the full agent response in one round-trip. No thread management, no polling, no invoke loop.
+- This eliminates the need for an Azure Function wrapper. Power Automate's HTTP action can call the Foundry REST API directly with the alert payload.
 - Power Automate provides built-in retry policies, error handling, run history logging, and conditional branching without custom code.
-- The HTTP action in Power Automate calls the Azure Function Wrapper endpoint, passing alert parameters as a JSON payload.
 - Power Automate can optionally log responses, post to Teams channels, create Planner tasks, or write to SharePoint — enabling downstream actions without additional code.
+
+**Why no Azure Function wrapper?**: The previous plan assumed the Foundry Agent API required a stateful thread/run pattern with polling and tool-call submission. The `/openai/v1/responses` endpoint eliminates this — it handles the full agent execution (including tool calls) server-side and returns the completed response. Power Automate's HTTP action is sufficient.
 
 **Manual Step Required**: The Power Automate flow connection requires a one-time manual step: copy the Operations Agent's connection string from the Fabric portal and paste it into the flow's Fabric Activator trigger connector. This cannot be automated via REST API because Power Automate connections require interactive authentication consent.
 
@@ -51,8 +54,15 @@
 ```
 Trigger: Fabric Activator (when Operations Agent fires action)
   → Parse JSON (extract EquipmentId, AnomalyType, Value, Threshold, Severity)
-  → HTTP POST to Azure Function Wrapper (JSON payload + timestamp)
-  → (Optional) Parse wrapper response (Foundry Agent analysis)
+  → HTTP POST to Foundry REST API:
+      URL: {projectEndpoint}/openai/v1/responses
+      Headers: Authorization: Bearer {token}, Content-Type: application/json
+      Body: {
+        "input": "Alert: {EquipmentId} - {AnomalyType} ...",
+        "agent_reference": { "name": "SG-FoundryAgent" },
+        "tool_choice": "auto"
+      }
+  → Parse response (Foundry Agent analysis)
   → (Optional) Post summary to Teams channel
   → (Optional) Write incident to Lakehouse via Fabric API
 ```
@@ -60,97 +70,103 @@ Trigger: Fabric Activator (when Operations Agent fires action)
 **Alternatives Considered**:
 | Alternative | Rejected Because |
 |-------------|-----------------|
+| Azure Function wrapper + invoke loop | Over-architected — `/openai/v1/responses` handles the full execution server-side; no wrapper needed |
 | Direct HTTP from Operations Agent | Operations Agent doesn't support raw HTTP actions — only Power Automate or Fabric Activator actions |
 | Logic Apps | More expensive and heavyweight than Power Automate for simple HTTP bridging |
-| Event Grid → Azure Function | Adds unnecessary event infrastructure; Power Automate is the native integration |
+| Event Grid → Azure Function | Adds unnecessary event infrastructure and a non-Fabric compute layer |
 
 ---
 
-## Decision 3: Azure Function Wrapper for Foundry Agent Invocation
+## Decision 3: Foundry REST API `/openai/v1/responses` (Synchronous Invocation)
 
-**Decision**: Deploy an HTTP-triggered Azure Function that bridges Power Automate's synchronous HTTP call to the Foundry Agent's asynchronous conversation API. The wrapper handles the full stateful invoke loop AND implements the 3 tool handlers.
+**Decision**: Invoke the Foundry Agent via `POST {projectEndpoint}/openai/v1/responses` — a single synchronous HTTP call that handles the full agent execution including tool calls.
 
 **Rationale**:
-- **The core problem**: Power Automate's HTTP action is synchronous — it sends a request and waits for a response. But the Foundry Agent API (`azure-ai-projects` `AgentsClient`) is *asynchronous and stateful*: you create a thread, add a message, create a run, then poll until the run completes. During the run, the agent may request function calls (`requires_action` status), which the caller must execute and submit back before the run can continue.
-- **Why Power Automate can't do this directly**: The Foundry Agent's invoke loop requires multiple sequential API calls with branching logic (poll → check status → if `requires_action` → execute tools → submit → poll again). Power Automate *could* model this with loops and conditions, but it would be fragile, hard to debug, and would expose Foundry API details in the flow definition.
-- **Why the wrapper also hosts tool handlers**: When the Foundry Agent issues a function call (e.g., `query_ontology`), the *caller* must execute the tool and return results. The Azure Function is the ideal host because it already has `DefaultAzureCredential` access to the Fabric APIs (GQL, KQL). Putting tool handlers in the wrapper keeps all API credentials in one place.
-- **Azure Functions v4 Python model**: Uses the `@app.route()` decorator pattern. Single HTTP trigger, ~60s timeout (plenty for the invoke loop).
+- The `/openai/v1/responses` API is a **stateless, synchronous endpoint**: send `input` (the alert text), specify the agent via `agent_reference`, and the Foundry runtime handles everything — tool selection, tool execution (server-side), multi-turn reasoning, and response generation.
+- The Foundry Agent's tools (`fabric_dataagent_preview`, `file_search`) are **server-side tools** — Foundry executes them internally. There is no `requires_action` callback to the caller, no tool output submission, no polling loop.
+- This means Power Automate needs only a single HTTP POST action — no loops, no branching, no invoke management.
+- Auth: Power Automate uses a service principal or managed identity bearer token for the HTTP call. The token can be obtained via the "HTTP with Azure AD" connector or a pre-configured connection.
 
-**Invoke Loop Sequence** (inside the wrapper):
-```
-1. Create thread         → AgentsClient.threads.create()
-2. Add user message      → AgentsClient.messages.create(thread_id, role="user", content=alert_json)
-3. Create run            → AgentsClient.runs.create(thread_id, agent_id)
-4. Poll run status       → AgentsClient.runs.get(thread_id, run_id)
-   └─ If "requires_action":
-      a. Extract tool_calls from run.required_action
-      b. For each tool_call, dispatch to local handler:
-         - "query_ontology"     → call GQL API
-         - "query_telemetry"    → call KQL Management API
-         - "get_equipment_context" → multi-hop GQL traversal
-      c. Submit tool outputs   → AgentsClient.runs.submit_tool_outputs(thread_id, run_id, outputs)
-      d. Continue polling
-   └─ If "completed":
-      e. Get final message     → AgentsClient.messages.list(thread_id)
-      f. Return response to Power Automate
-   └─ If "failed":
-      g. Return error response
+**Request Format**:
+```json
+POST {projectEndpoint}/openai/v1/responses
+Authorization: Bearer {token}
+Content-Type: application/json
+
+{
+  "input": "Manufacturing alert: Equipment SG-EQ-003 has temperature_exceedance. Value: 1180°C, Threshold: 1100°C, Severity: critical. Timestamp: 2026-04-08T14:30:00Z. Analyze using the Fabric Data Agent for ontology context and the knowledge base for resolution procedures.",
+  "agent_reference": {
+    "name": "SG-FoundryAgent"
+  },
+  "tool_choice": "auto"
+}
 ```
 
 **Alternatives Considered**:
 | Alternative | Rejected Because |
 |-------------|-----------------|
-| Power Automate loops for invoke loop | Fragile, hard to debug, exposes Foundry API internals in flow definition |
-| Azure Container App | Over-architected for a single HTTP endpoint; Azure Functions is simpler and cheaper |
-| Power Automate calling Foundry directly | Foundry doesn't have a simple "send message, get response" HTTP API — requires the stateful thread/run pattern |
-| Embedding tool handlers in Power Automate | Would require Power Automate premium HTTP connectors for GQL/KQL calls, and complex JSON parsing for multi-hop queries |
-
-**Deployment approach**: `deploy/deploy_agent_wrapper.py` uses the `az functionapp` CLI to:
-1. Create (or reuse) a resource group and Function App
-2. Deploy the `agent_wrapper/` folder as the function code
-3. Set application settings (Foundry endpoint, agent ID, ontology config, KQL endpoint)
-4. Save the Function App URL to `config.json` under `agentWrapper.functionUrl`
+| `AgentsClient` thread/run pattern (SDK) | Requires a wrapper to manage stateful conversation; `/openai/v1/responses` is simpler |
+| Power Automate calling Foundry SDK | Power Automate can't run Python SDK code; HTTP is the native integration |
+| Custom invoke loop in Power Automate | Fragile, hard to debug; unnecessary since Foundry handles execution server-side |
 
 ---
 
-## Decision 4: Foundry Prompt Agent with Function-Calling Tools
+## Decision 4: Foundry Prompt Agent with Native Tools (No Custom Handlers)
 
-**Decision**: Deploy a Microsoft Foundry **prompt agent** with function-calling tools via the `azure-ai-projects` SDK. The agent receives alert context as a user message and uses tools (executed by the wrapper) to query the ontology and telemetry for multi-system analysis.
+**Decision**: Deploy a Microsoft Foundry **prompt agent** with two native tool integrations: `fabric_dataagent_preview` (connecting to the existing Fabric Data Agent from 001) and `file_search` (a knowledge index with KB articles). No custom function-calling tools or tool handlers.
 
 **Rationale**:
-- A prompt agent is the simplest deployment model — no Docker container, ACR, or hosting infrastructure required.
-- Function-calling enables the agent to request tool execution (query ontology via GQL, query KQL for telemetry) while the wrapper handles the tool execution and result submission.
-- The `azure-ai-projects` SDK provides `AgentsClient` for creating agents with tool definitions.
-- The system prompt embeds Saint-Gobain manufacturing context, ontology relationship model, and incident response procedures.
-- Function-calling tools are defined as JSON schemas in `tools.json`, following the OpenAI function-calling format.
+- **`fabric_dataagent_preview`**: A first-party Foundry tool type that connects to a **published Fabric Data Agent**. The Foundry Agent delegates data queries to the Fabric Data Agent, which already knows the ontology, KQL telemetry tables, and semantic model. No custom GQL/KQL handlers needed — the Data Agent handles all data access natively.
+- **`file_search`**: A first-party Foundry tool that performs vector search over uploaded files. The 8 KB articles are uploaded to a vector store at deploy time, and the agent searches them automatically when relevant.
+- Both tools are **server-side** — Foundry executes them internally during the `/openai/v1/responses` call. No caller-side tool execution, no `requires_action` callbacks.
+- The `azure-ai-projects` SDK (`AgentsClient`) is used to create the agent with tool definitions at deploy time.
+- The system prompt embeds Saint-Gobain manufacturing context, the ontology relationship model, and instructions to always query the Data Agent and search the knowledge base before recommending actions.
 
-**Key difference from previous plan**: Previously, the Foundry Agent was assumed to be invoked directly by Power Automate via HTTP. Now it's clear that the Foundry Agent API requires a stateful conversation pattern, so the Azure Function Wrapper mediates the interaction. The agent definition itself is unchanged — only the invocation pattern changed.
+**Tool Integration Setup**:
+1. **Fabric Data Agent tool**: Requires a Foundry project connection of type "Microsoft Fabric" linking to the workspace and Data Agent artifact. The connection is created manually in the Foundry portal (Connected Resources → Microsoft Fabric). The `deploy_foundry_agent.py` script references this connection ID from `config.json`.
+2. **File search tool**: The script creates a vector store, uploads the 8 KB `.md` files, and attaches the vector store to the agent.
 
 **Alternatives Considered**:
 | Alternative | Rejected Because |
 |-------------|-----------------|
+| Custom function-calling tools + wrapper | Over-architected; requires Azure Function, invoke loop, tool handlers — all replaced by `fabric_dataagent_preview` |
 | Hosted agent (Docker) | Requires ACR, container management — over-architected for this use case |
-| OpenAI Assistants API directly | Bypasses Azure AI Foundry governance, logging, and project-level management |
-| LangChain/Semantic Kernel in Function | Adds framework complexity; Foundry's native function-calling is sufficient |
+| LangChain/Semantic Kernel | Adds framework complexity; Foundry's native tools are sufficient |
+| MCP server for tool hosting | Adds infrastructure; Foundry's server-side tool execution eliminates the need |
 
 ---
 
-## Decision 5: Tool Handler Implementation Strategy
+## Decision 5: Knowledge Index (Vector Store) for KB Articles
 
-**Decision**: Implement all 3 tool handlers (`query_ontology`, `query_telemetry`, `get_equipment_context`) as Python functions in `agent_wrapper/tool_handlers.py`, called by the wrapper when the Foundry Agent issues `requires_action` with tool calls.
+**Decision**: Upload the 8 KB articles (`KB-001` through `KB-008`) from `ontologies/SaintGobain/foundry-agent/knowledge/` to a Foundry vector store, and attach it to the Foundry Agent as a `file_search` tool.
 
 **Rationale**:
-- **`query_ontology`**: Calls the Fabric Ontology GQL API (`POST /workspaces/{wsId}/graphqlapis/{ontologyId}/graphql`). Uses `DefaultAzureCredential` for auth, same as existing `test_gql_query.py`.
-- **`query_telemetry`**: Calls the KQL Management API (`POST https://{queryServiceUri}/v1/rest/query`). Uses `DefaultAzureCredential`, same auth pattern as existing KQL scripts.
-- **`get_equipment_context`**: A multi-hop convenience function that chains multiple GQL queries: equipment → parent line → parent plant → sibling equipment → associated sensors. Returns a consolidated context object.
+- The KB articles contain equipment-specific resolution procedures, root cause checklists, and historical incident data. These are too detailed to embed entirely in the system prompt.
+- Vector search enables the agent to find the most relevant KB article(s) for a given alert — e.g., a temperature exceedance on a float bath → KB-001.
+- The `file_search` tool is a first-party Foundry capability — no custom RAG pipeline needed.
+- Articles are authored as Markdown files and maintained in the repo. The deploy script reads them from the filesystem and uploads via the SDK.
 
-**Auth strategy**: The Azure Function uses `DefaultAzureCredential`, which resolves to the Function App's managed identity in production or `az login` credentials during local development. Same credential is used for both GQL and KQL calls.
+**KB Articles**:
+| ID | Filename | Coverage |
+|----|----------|----------|
+| KB-001 | `KB-001-float-bath-temperature-exceedance.md` | Tin Bath Heater, Float Bath temperature issues |
+| KB-002 | `KB-002-equipment-fault-cascade.md` | Cascading failures across production lines |
+| KB-003 | `KB-003-oee-below-target.md` | OEE degradation analysis and corrective actions |
+| KB-004 | `KB-004-cupola-furnace-fiberizing.md` | Cupola furnace and fiberizing line issues |
+| KB-005 | `KB-005-automotive-glass-bending-tempering.md` | Automotive glass bending and tempering |
+| KB-006 | `KB-006-coating-sputter-cvd-anomalies.md` | Coating sputter and CVD anomalies |
+| KB-007 | `KB-007-mortar-mixer-bagging.md` | Mortar mixer and bagging line issues |
+| KB-008 | `KB-008-laminating-autoclave-pvb.md` | Laminating autoclave and PVB issues |
 
-**Error handling**: Each tool handler returns a JSON result. On failure, returns `{"error": "description"}` — the Foundry Agent is instructed to handle gracefully (degrade to available data, note missing context in its response).
+**Deployment approach**:
+1. `deploy_foundry_agent.py` creates a vector store via `AgentsClient`
+2. Uploads each `.md` file from the knowledge directory
+3. Waits for vector store processing to complete
+4. Creates/updates the agent with the vector store attached as `file_search` tool resource
 
 **Alternatives Considered**:
 | Alternative | Rejected Because |
 |-------------|-----------------|
-| Tool handlers in a separate microservice | Adds an unnecessary layer; they're lightweight HTTP calls that fit naturally in the wrapper |
-| Pre-computing context on alert receipt | Would make assumptions about what context the agent needs; function-calling lets the agent decide dynamically |
-| MCP (Model Context Protocol) server | Adds infrastructure; overkill for 3 well-defined tool functions |
+| Embedding all KB content in system prompt | 8 articles × ~2KB each = ~16KB — too large for system prompt; vector search is more targeted |
+| Azure AI Search index | Adds infrastructure; Foundry's built-in vector store is sufficient |
+| Custom RAG in wrapper | Eliminated with the wrapper; Foundry's `file_search` is native and server-side |

@@ -99,7 +99,6 @@ Filter by `displayName` to find existing agent for idempotent updates.
           "displayName": { "type": "string" },
           "parameters": {
             "type": "object",
-            "required": ["EquipmentId", "AnomalyType", "Value", "Threshold", "Severity"],
             "properties": {
               "EquipmentId": { "type": "object", "properties": { "type": { "const": "string" } } },
               "AnomalyType": { "type": "object", "properties": { "type": { "const": "string" } } },
@@ -112,22 +111,61 @@ Filter by `displayName` to find existing agent for idempotent updates.
       },
       "minItems": 1
     },
-    "shouldRun": { "type": "boolean" },
+    "shouldRun": {
+      "type": "boolean",
+      "description": "Whether the agent is active."
+    },
     "recipient": {
       "type": "object",
       "properties": {
         "type": { "type": "string", "const": "User" },
         "id": { "type": "string" }
-      }
+      },
+      "description": "Teams notification recipient."
     }
   }
 }
 ```
 
-## Validation Rules (enforced by deploy script)
+## Example `Configurations.json`
 
-1. `goals` must have at least 1 entry
-2. `instructions` must be non-empty
-3. `dataSources` must have exactly 1 entry with `type: "KustoDatabase"` and a valid `databaseId`
-4. `actions` must have at least 1 entry with `kind: "PowerAutomateAction"`
-5. `databaseId` must match config.json `kqlDatabase.id`
+```json
+{
+  "goals": [
+    "Minimize unplanned equipment downtime across all 5 Saint-Gobain manufacturing plants",
+    "Prevent cascading failures by detecting early warning signals in sensor telemetry",
+    "Maintain production quality standards — OEE above 75%, yield above 85%",
+    "Alert operations teams immediately when equipment enters Fault or Maintenance status",
+    "Monitor furnace and process temperatures to prevent thermal damage"
+  ],
+  "instructions": "You are monitoring a Saint-Gobain glass and building materials manufacturing operation with 5 plants, 12 production lines, 18 pieces of equipment, and 20 sensors.\n\nMonitor the following KQL tables in the connected database:\n\n1. **SensorTelemetry** — columns: SensorId, Timestamp, Value, Unit, Quality. Alert when Value > 1100 for temperature sensors (SG-SN-001, SG-SN-002, SG-SN-005, SG-SN-011, SG-SN-016, SG-SN-019). Severity: high if > 1100, critical if > 1200.\n\n2. **EquipmentStatus** — columns: EquipmentId, Timestamp, Status, RunHours, CycleCount. Alert when Status is 'Fault' or 'Maintenance'. Alert when non-Operating duration exceeds 150 minutes.\n\n3. **ProductionMetrics** — columns: LineId, Timestamp, OutputUnits, DefectRate, OEE. Alert when OEE < 0.75. Alert when (1 - DefectRate) < 0.85 (yield below target).\n\nWhen you detect an anomaly, trigger the Power Automate action with the EquipmentId (or SensorId/LineId mapped to its parent equipment), AnomalyType, the triggering Value, the Threshold, and the Severity level.\n\nAlso send a Teams notification to the configured recipient with a concise summary of the anomaly.",
+  "dataSources": [
+    { "type": "KustoDatabase", "databaseId": "{kqlDatabaseId}" }
+  ],
+  "actions": [
+    {
+      "kind": "PowerAutomateAction",
+      "displayName": "Alert Foundry Agent",
+      "parameters": {
+        "EquipmentId": { "type": "string" },
+        "AnomalyType": { "type": "string" },
+        "Value": { "type": "number" },
+        "Threshold": { "type": "number" },
+        "Severity": { "type": "string" }
+      }
+    }
+  ],
+  "shouldRun": true,
+  "recipient": { "type": "User", "id": "{recipientUserId}" }
+}
+```
+
+## Deployment Script
+
+`deploy/deploy_operations_agent.py`:
+1. Reads `config.json` for workspace ID, KQL database ID, thresholds, and recipient
+2. Generates `Configurations.json` with threshold values substituted into the instructions
+3. Base64-encodes the JSON
+4. Queries workspace for existing `OperationsAgent` items with matching `displayName`
+5. If found → `updateDefinition`; if not → create new item
+6. Saves item ID to `config.json` → `operationsAgent.id`
