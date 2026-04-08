@@ -47,10 +47,10 @@
     },
     "foundryAgent": {
         "projectEndpoint": "https://project-eastus-nextgen-001.services.ai.azure.com/api/projects/project-eastus-nextgen-001",
-        "agentId": null,
+        "agentId": "asst_0pFX0EVvOzTj4oMXVyi1SU2a",
         "agentName": "SG-FoundryAgent",
-        "model": "gpt-4o",
+        "model": "gpt-4.1",
         "fabricConnectionId": null,
-        "vectorStoreId": null
+        "vectorStoreId": "vs_T66vdJ92IXgmNx4ayeQMR1CO"
     }
 }

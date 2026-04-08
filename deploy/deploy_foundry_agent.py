@@ -40,17 +40,16 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from azure.identity import DefaultAzureCredential
 from azure.ai.projects import AIProjectClient
-from azure.ai.projects.models import (
-    FileSearchTool,
-    FabricDataAgentsTool,
-    ToolResources,
+from azure.ai.agents.models import (
     FileSearchToolResource,
-    FabricDataAgentsToolResource,
-    FabricDataAgent,
+    FileSearchToolDefinition,
+    MicrosoftFabricToolDefinition,
+    ToolResources,
+    FabricTool,
+    FilePurpose,
 )
 
 from config_validation import (
-    validate_for_foundry_agent,
     ConfigValidationError,
 )
 
@@ -90,30 +89,85 @@ def main():
     print(f"\n[1/8] Loading config from {config_path}...")
     config = load_config(config_path)
     
-    # Validate config
-    print("[2/8] Validating configuration...")
-    try:
-        validate_for_foundry_agent(config)
-        print("      ✓ Configuration valid")
-    except ConfigValidationError as e:
-        print(f"      ✗ Configuration error: {e}")
-        sys.exit(1)
-    
     foundry_config = config["foundryAgent"]
     project_endpoint = foundry_config["projectEndpoint"]
     model_name = foundry_config["model"]
     agent_name = foundry_config.get("agentName", "SG-FoundryAgent")
-    fabric_connection_id = foundry_config["fabricConnectionId"]
     
     print(f"      Project: {project_endpoint[:60]}...")
     print(f"      Model: {model_name}")
     print(f"      Agent name: {agent_name}")
     
     # Create Foundry client
-    print("[3/8] Authenticating to Azure AI Foundry...")
+    print("[2/8] Authenticating to Azure AI Foundry...")
     credential = DefaultAzureCredential()
     client = AIProjectClient(endpoint=project_endpoint, credential=credential)
     print("      ✓ Client created")
+    
+    # Discover or use existing Fabric connection
+    print("[3/8] Finding Fabric connection...")
+    fabric_connection_id = foundry_config.get("fabricConnectionId")
+    if not fabric_connection_id:
+        # Search existing connections for a Fabric one
+        for c in client.connections.list():
+            ctype = str(getattr(c, "type", ""))
+            if "fabric" in ctype.lower() or "fabric" in c.name.lower():
+                fabric_connection_id = c.id
+                print(f"      ✓ Found Fabric connection: {c.name}")
+                break
+        
+        if not fabric_connection_id:
+            # Try creating via Management API
+            import requests
+            mgmt_token = credential.get_token("https://management.azure.com/.default").token
+            
+            # Extract ARM base from existing connection
+            existing_conns = list(client.connections.list())
+            arm_base = None
+            if existing_conns:
+                # Parse ARM path: everything before /connections/
+                arm_base = existing_conns[0].id.rsplit("/connections/", 1)[0]
+            
+            if arm_base:
+                conn_name = "SG-ManufacturingFabric"
+                conn_url = f"https://management.azure.com{arm_base}/connections/{conn_name}?api-version=2024-10-01"
+                ws_id = config["workspace"]["id"]
+                
+                conn_body = {
+                    "properties": {
+                        "category": "MicrosoftFabric",
+                        "target": f"https://api.fabric.microsoft.com/v1/workspaces/{ws_id}",
+                        "authType": "AAD",
+                        "metadata": {
+                            "workspaceId": ws_id,
+                            "artifactName": "SG_ManufacturingAgent",
+                            "artifactType": "DataAgent"
+                        }
+                    }
+                }
+                
+                print(f"      Creating Fabric connection via Management API...")
+                r = requests.put(
+                    conn_url, json=conn_body,
+                    headers={"Authorization": f"Bearer {mgmt_token}", "Content-Type": "application/json"},
+                    timeout=60
+                )
+                
+                if r.status_code in (200, 201):
+                    result = r.json()
+                    fabric_connection_id = result.get("id", f"{arm_base}/connections/{conn_name}")
+                    print(f"      ✓ Created Fabric connection: {conn_name}")
+                else:
+                    print(f"      ⚠ Management API returned {r.status_code}: {r.text[:200]}")
+    
+    if fabric_connection_id:
+        print(f"      ✓ Fabric connection: ...{str(fabric_connection_id)[-40:]}")
+        config["foundryAgent"]["fabricConnectionId"] = fabric_connection_id
+        save_config(config, config_path)
+    else:
+        print("      ⚠ No Fabric connection available — deploying WITHOUT Microsoft Fabric tool")
+        print("        To add it later: create a Fabric connection in the Foundry portal")
+        print("        → Connected Resources → + New → Microsoft Fabric")
     
     # Load system prompt
     print("[4/8] Loading system prompt...")
@@ -130,94 +184,86 @@ def main():
     # Create vector store and upload files
     print("[6/8] Creating vector store and uploading KB files...")
     
-    # Check for existing vector store
     existing_vs_id = foundry_config.get("vectorStoreId")
     vector_store = None
     
     if existing_vs_id:
         try:
-            vector_store = client.agents.get_vector_store(existing_vs_id)
+            vector_store = client.agents.vector_stores.get(existing_vs_id)
             print(f"      ✓ Using existing vector store: {existing_vs_id}")
         except Exception:
             print(f"      → Existing vector store not found, creating new one")
-            vector_store = None
     
     if not vector_store:
-        vector_store = client.agents.create_vector_store(
+        vector_store = client.agents.vector_stores.create(
             name="SG-KnowledgeBase",
             metadata={"feature": "002-operations-agent"}
         )
         print(f"      ✓ Created vector store: {vector_store.id}")
     
     # Upload files to vector store
-    uploaded_files = []
+    uploaded_file_ids = []
     for kb_file in kb_files:
         print(f"      Uploading {kb_file.name}...")
-        
-        # Upload file
         with open(kb_file, "rb") as f:
-            uploaded = client.agents.upload_file(
+            uploaded = client.agents.files.upload(
                 file=f,
-                purpose="agents",
-                file_name=kb_file.name
+                purpose=FilePurpose.AGENTS,
             )
-        uploaded_files.append(uploaded)
+        uploaded_file_ids.append(uploaded.id)
         print(f"        → File ID: {uploaded.id}")
     
     # Attach files to vector store
-    if uploaded_files:
-        file_ids = [f.id for f in uploaded_files]
-        batch = client.agents.create_vector_store_file_batch(
+    if uploaded_file_ids:
+        batch = client.agents.vector_store_file_batches.create(
             vector_store_id=vector_store.id,
-            file_ids=file_ids
+            file_ids=uploaded_file_ids
         )
         
-        # Wait for processing
         print("      Waiting for file processing...")
         while batch.status in ("in_progress", "queued"):
             time.sleep(2)
-            batch = client.agents.get_vector_store_file_batch(
+            batch = client.agents.vector_store_file_batches.get(
                 vector_store_id=vector_store.id,
                 batch_id=batch.id
             )
-            print(f"        Status: {batch.status} ({batch.file_counts.completed}/{batch.file_counts.total})")
+            completed = getattr(batch.file_counts, "completed", 0)
+            total = getattr(batch.file_counts, "total", len(uploaded_file_ids))
+            print(f"        Status: {batch.status} ({completed}/{total})")
         
         if batch.status == "completed":
-            print(f"      ✓ All {len(uploaded_files)} files processed")
+            print(f"      ✓ All {len(uploaded_file_ids)} files processed")
         else:
             print(f"      ⚠ Batch status: {batch.status}")
     
     # Create or update agent
     print("[7/8] Creating/updating Foundry Agent...")
     
-    # Check for existing agent
-    existing_agent_id = foundry_config.get("agentId")
-    agent = None
-    
     # Build tools list
-    tools = [
-        FileSearchTool(),
-        FabricDataAgentsTool()
-    ]
+    tools = [FileSearchToolDefinition()]
     
     # Build tool resources
     tool_resources = ToolResources(
         file_search=FileSearchToolResource(
             vector_store_ids=[vector_store.id]
-        ),
-        fabric_dataagents=FabricDataAgentsToolResource(
-            connections={
-                fabric_connection_id: FabricDataAgent(
-                    data_agents=["SG_ManufacturingAgent"]
-                )
-            }
         )
     )
+    
+    # Add Fabric Data Agent tool if connection is available
+    if fabric_connection_id:
+        tools.append(MicrosoftFabricToolDefinition())
+        tool_resources.microsoft_fabric = FabricTool(connection_id=fabric_connection_id)
+        print(f"      Tools: file_search, microsoft_fabric")
+    else:
+        print(f"      Tools: file_search (Fabric tool skipped — no connection)")
+    
+    # Check for existing agent
+    existing_agent_id = foundry_config.get("agentId")
+    agent = None
     
     if existing_agent_id:
         try:
             agent = client.agents.get_agent(existing_agent_id)
-            # Update existing agent
             agent = client.agents.update_agent(
                 agent_id=existing_agent_id,
                 model=model_name,
@@ -254,12 +300,18 @@ def main():
     print("=" * 60)
     print(f"\nAgent: {agent_name} ({agent.id})")
     print(f"Model: {model_name}")
-    print(f"Tools: fabric_dataagent_preview, file_search")
+    tool_list = "file_search" + (", microsoft_fabric" if fabric_connection_id else "")
+    print(f"Tools: {tool_list}")
     print(f"Vector Store: {vector_store.id} ({len(kb_files)} KB articles)")
+    if not fabric_connection_id:
+        print("\n⚠ Fabric Data Agent tool NOT connected.")
+        print("  To add it later:")
+        print("  1. Foundry portal → Connected Resources → + New → Microsoft Fabric")
+        print("  2. Select workspace SG-Manufacturing-Ontology, artifact SG_ManufacturingAgent")
+        print("  3. Set fabricConnectionId in config.json → re-run this script")
     print("\nNext steps:")
-    print("  1. Deploy Operations Agent: python deploy/deploy_operations_agent.py")
-    print("  2. Configure Power Automate flow (see quickstart.md Step 6)")
-    print("  3. Verify: python tests/test_foundry_agent.py")
+    print("  1. Test: python tests/test_foundry_agent.py")
+    print("  2. Verify Operations Agent wired to Power Automate")
     print("=" * 60)
 
 
