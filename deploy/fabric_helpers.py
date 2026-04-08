@@ -144,29 +144,22 @@ def create_item(
     display_name: str,
     definition_parts: list[dict],
     headers: dict[str, str],
-    api_base: str = "https://api.fabric.microsoft.com/v1"
+    api_base: str = "https://api.fabric.microsoft.com/v1",
+    definition_format: str | None = None,
+    description: str | None = None,
 ) -> dict:
-    """Create a new Fabric item with the given definition.
-    
-    Args:
-        workspace_id: Fabric workspace ID
-        item_type: Item type (e.g., "OperationsAgent")
-        display_name: Item display name
-        definition_parts: List of definition parts, each with path, payload, payloadType
-        headers: Request headers with auth token
-        api_base: Fabric API base URL
-    
-    Returns:
-        Created item response
-    """
+    """Create a new Fabric item with the given definition."""
     url = f"{api_base}/workspaces/{workspace_id}/items"
+    definition = {"parts": definition_parts}
+    if definition_format:
+        definition["format"] = definition_format
     body = {
         "type": item_type,
         "displayName": display_name,
-        "definition": {
-            "parts": definition_parts
-        }
+        "definition": definition
     }
+    if description:
+        body["description"] = description
     return fabric_post(url, body, headers)
 
 
@@ -175,7 +168,8 @@ def update_item_definition(
     item_id: str,
     definition_parts: list[dict],
     headers: dict[str, str],
-    api_base: str = "https://api.fabric.microsoft.com/v1"
+    api_base: str = "https://api.fabric.microsoft.com/v1",
+    definition_format: str | None = None,
 ) -> dict:
     """Update an existing Fabric item's definition.
     
@@ -185,16 +179,16 @@ def update_item_definition(
         definition_parts: List of definition parts
         headers: Request headers with auth token
         api_base: Fabric API base URL
+        definition_format: Optional definition format (e.g., "OperationsAgentV1")
     
     Returns:
         Update operation response
     """
     url = f"{api_base}/workspaces/{workspace_id}/items/{item_id}/updateDefinition"
-    body = {
-        "definition": {
-            "parts": definition_parts
-        }
-    }
+    definition = {"parts": definition_parts}
+    if definition_format:
+        definition["format"] = definition_format
+    body = {"definition": definition}
     return fabric_post(url, body, headers)
 
 
@@ -204,31 +198,21 @@ def create_or_update_item(
     display_name: str,
     definition_parts: list[dict],
     headers: dict[str, str],
-    api_base: str = "https://api.fabric.microsoft.com/v1"
+    api_base: str = "https://api.fabric.microsoft.com/v1",
+    definition_format: str | None = None,
+    description: str | None = None,
 ) -> tuple[str, bool]:
-    """Create or update a Fabric item with idempotent semantics.
-    
-    Args:
-        workspace_id: Fabric workspace ID
-        item_type: Item type (e.g., "OperationsAgent")
-        display_name: Item display name
-        definition_parts: List of definition parts
-        headers: Request headers with auth token
-        api_base: Fabric API base URL
-    
-    Returns:
-        Tuple of (item_id, was_created)
-    """
+    """Create or update a Fabric item with idempotent semantics."""
     existing = find_item_by_name(workspace_id, item_type, display_name, headers, api_base)
     
     if existing:
         item_id = existing["id"]
         print(f"Updating existing {item_type}: {display_name} ({item_id})")
-        update_item_definition(workspace_id, item_id, definition_parts, headers, api_base)
+        update_item_definition(workspace_id, item_id, definition_parts, headers, api_base, definition_format)
         return item_id, False
     else:
         print(f"Creating new {item_type}: {display_name}")
-        result = create_item(workspace_id, item_type, display_name, definition_parts, headers, api_base)
+        result = create_item(workspace_id, item_type, display_name, definition_parts, headers, api_base, definition_format, description)
         item_id = result.get("id", "")
         return item_id, True
 

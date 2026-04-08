@@ -29,7 +29,7 @@
     },
     "apiBase": "https://api.fabric.microsoft.com/v1",
     "operationsAgent": {
-        "id": null,
+        "id": "2c643d3a-5c23-4050-8acb-51e74963223f",
         "displayName": "SG-OperationsAgent",
         "powerAutomateConnectionString": null,
         "shouldRun": true,
@@ -39,11 +39,14 @@
             "downtime_max_minutes": 150,
             "oee_min": 0.75,
             "yield_min": 0.85,
-            "fault_statuses": ["Fault", "Maintenance"]
+            "fault_statuses": [
+                "Fault",
+                "Maintenance"
+            ]
         }
     },
     "foundryAgent": {
-        "projectEndpoint": null,
+        "projectEndpoint": "https://project-eastus-nextgen-001.services.ai.azure.com/api/projects/project-eastus-nextgen-001",
         "agentId": null,
         "agentName": "SG-FoundryAgent",
         "model": "gpt-4o",

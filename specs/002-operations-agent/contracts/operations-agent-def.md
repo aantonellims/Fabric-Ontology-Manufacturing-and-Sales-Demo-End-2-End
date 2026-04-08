@@ -1,6 +1,7 @@
 # Contract: Operations Agent Definition (`Configurations.json`)
 
-**Feature**: `002-operations-agent` | **Date**: 2026-04-08
+**Feature**: `002-operations-agent` | **Date**: 2026-04-08  
+**Source**: Official Fabric REST API item-definitions for OperationsAgent
 
 ## Overview
 
@@ -18,6 +19,7 @@ Content-Type: application/json
   "type": "OperationsAgent",
   "displayName": "SG-OperationsAgent",
   "definition": {
+    "format": "OperationsAgentV1",
     "parts": [
       {
         "path": "Configurations.json",
@@ -37,6 +39,7 @@ Content-Type: application/json
 
 {
   "definition": {
+    "format": "OperationsAgentV1",
     "parts": [
       {
         "path": "Configurations.json",
@@ -48,106 +51,86 @@ Content-Type: application/json
 }
 ```
 
-### Find Existing Item
+## `Configurations.json` Schema (Official)
 
-```
-GET https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/items?type=OperationsAgent
-```
+Root shape: `OperationsAgentDefinition`
 
-Filter by `displayName` to find existing agent for idempotent updates.
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| configuration | OperationsAgentConfiguration | true | User-authored configuration: goals, instructions, data sources, and actions |
+| playbook | Object | true | Playbook definition (reserved). Provide empty `{}` |
+| shouldRun | Boolean | true | Whether the agent should currently run |
 
-## `Configurations.json` Schema
+### OperationsAgentConfiguration
 
-```json
-{
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "OperationsAgentConfiguration",
-  "type": "object",
-  "required": ["goals", "instructions", "dataSources", "actions", "shouldRun"],
-  "properties": {
-    "goals": {
-      "type": "array",
-      "items": { "type": "string" },
-      "minItems": 1,
-      "description": "Business objectives that guide the agent's monitoring behavior."
-    },
-    "instructions": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Natural-language monitoring instructions. References KQL table schemas and thresholds."
-    },
-    "dataSources": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["type", "databaseId"],
-        "properties": {
-          "type": { "type": "string", "const": "KustoDatabase" },
-          "databaseId": { "type": "string" }
-        }
-      },
-      "minItems": 1,
-      "maxItems": 1
-    },
-    "actions": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["kind", "displayName", "parameters"],
-        "properties": {
-          "kind": { "type": "string", "const": "PowerAutomateAction" },
-          "displayName": { "type": "string" },
-          "parameters": {
-            "type": "object",
-            "properties": {
-              "EquipmentId": { "type": "object", "properties": { "type": { "const": "string" } } },
-              "AnomalyType": { "type": "object", "properties": { "type": { "const": "string" } } },
-              "Value": { "type": "object", "properties": { "type": { "const": "number" } } },
-              "Threshold": { "type": "object", "properties": { "type": { "const": "number" } } },
-              "Severity": { "type": "object", "properties": { "type": { "const": "string" } } }
-            }
-          }
-        }
-      },
-      "minItems": 1
-    },
-    "shouldRun": {
-      "type": "boolean",
-      "description": "Whether the agent is active."
-    },
-    "recipient": {
-      "type": "object",
-      "properties": {
-        "type": { "type": "string", "const": "User" },
-        "id": { "type": "string" }
-      },
-      "description": "Teams notification recipient."
-    }
-  }
-}
-```
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| goals | String | true | Business goals (single string) |
+| instructions | String | true | Monitoring instructions/procedures |
+| dataSources | Object (dictionary) | true | Map of alias → DataSource objects |
+| actions | Object (dictionary) | true | Map of alias → Action objects |
+| recipient | String | false | Recipient email address |
+
+### DataSource
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| id | String (GUID) | true | Data source ID (e.g., KQL database ID) |
+| type | String (enum) | true | `"KustoDatabase"` |
+| workspaceId | String (GUID) | true | Workspace ID containing the data source |
+
+### Action
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| id | String (GUID) | true | Unique identifier for the action |
+| displayName | String | true | Display name |
+| description | String | true | Action description |
+| kind | String (enum) | true | `"PowerAutomateAction"` |
+| parameters | Parameter[] | false | Parameter metadata list |
+
+### Parameter
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| name | String | true | Parameter name |
+| description | String | false | Human-friendly description |
 
 ## Example `Configurations.json`
 
 ```json
 {
-  "goals": [
-    "Minimize unplanned equipment downtime across all 5 Saint-Gobain manufacturing plants",
-    "Prevent cascading failures by detecting early warning signals in sensor telemetry",
-    "Maintain production quality standards — OEE above 75%, yield above 85%",
-    "Alert operations teams immediately when equipment enters Fault or Maintenance status",
-    "Monitor furnace and process temperatures to prevent thermal damage"
-  ],
-  "instructions": "You are monitoring a Saint-Gobain glass and building materials manufacturing operation with 5 plants, 12 production lines, 18 pieces of equipment, and 20 sensors.\n\nMonitor the following KQL tables in the connected database:\n\n1. **SensorTelemetry** — columns: SensorId, Timestamp, Value, Unit, Quality. Alert when Value > 1100 for temperature sensors (SG-SN-001, SG-SN-002, SG-SN-005, SG-SN-011, SG-SN-016, SG-SN-019). Severity: high if > 1100, critical if > 1200.\n\n2. **EquipmentStatus** — columns: EquipmentId, Timestamp, Status, RunHours, CycleCount. Alert when Status is 'Fault' or 'Maintenance'. Alert when non-Operating duration exceeds 150 minutes.\n\n3. **ProductionMetrics** — columns: LineId, Timestamp, OutputUnits, DefectRate, OEE. Alert when OEE < 0.75. Alert when (1 - DefectRate) < 0.85 (yield below target).\n\nWhen you detect an anomaly, trigger the Power Automate action with the EquipmentId (or SensorId/LineId mapped to its parent equipment), AnomalyType, the triggering Value, the Threshold, and the Severity level.\n\nAlso send a Teams notification to the configured recipient with a concise summary of the anomaly.",
-  "dataSources": [
-    { "type": "KustoDatabase", "databaseId": "{kqlDatabaseId}" }
-  ],
-  "actions": [
-    {
-      "kind": "PowerAutomateAction",
-      "displayName": "Alert Foundry Agent",
-      "parameters": {
-        "EquipmentId": { "type": "string" },
+  "configuration": {
+    "goals": "Minimize unplanned equipment downtime across all 5 Saint-Gobain manufacturing plants. Prevent cascading failures by detecting early warning signals in sensor telemetry. Maintain production quality standards — OEE above 75%, yield above 85%. Alert operations teams immediately when equipment enters Fault or Maintenance status. Monitor furnace and process temperatures to prevent thermal damage.",
+    "instructions": "You are monitoring a Saint-Gobain glass and building materials manufacturing operation...",
+    "dataSources": {
+      "kqlTelemetry": {
+        "id": "{kqlDatabaseId}",
+        "type": "KustoDatabase",
+        "workspaceId": "{workspaceId}"
+      }
+    },
+    "actions": {
+      "alertFoundryAgent": {
+        "id": "{actionGuid}",
+        "kind": "PowerAutomateAction",
+        "displayName": "Alert Foundry Agent",
+        "description": "Triggers a Power Automate flow that calls the Foundry Agent for intelligent analysis of manufacturing anomalies.",
+        "parameters": [
+          { "name": "EquipmentId", "description": "Equipment identifier (e.g. SG-EQ-003)" },
+          { "name": "AnomalyType", "description": "Type of anomaly detected" },
+          { "name": "Value", "description": "The triggering metric value" },
+          { "name": "Threshold", "description": "The configured threshold that was breached" },
+          { "name": "Severity", "description": "Alert severity level (low, medium, high, critical)" }
+        ]
+      }
+    },
+    "recipient": "user@contoso.com"
+  },
+  "playbook": {},
+  "shouldRun": true
+}
+```
         "AnomalyType": { "type": "string" },
         "Value": { "type": "number" },
         "Threshold": { "type": "number" },

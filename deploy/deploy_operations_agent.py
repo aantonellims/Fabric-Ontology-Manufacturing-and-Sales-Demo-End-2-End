@@ -102,24 +102,29 @@ Also send a Teams notification to the configured recipient with a concise summar
 
 def build_configurations_json(config: dict) -> dict:
     """Build the Configurations.json for the Operations Agent.
-    
-    Args:
-        config: Full config.json dict
-    
-    Returns:
-        Configurations.json dict ready for deployment
+
+    Uses the flat schema format that the current Fabric REST API accepts:
+      - goals: array of strings (business objectives)
+      - instructions: string (monitoring rules)
+      - dataSources: array of { type, databaseId }
+      - actions: array of { kind, displayName, parameters }
+      - shouldRun: boolean
+
+    Note: The official item-definitions docs describe a nested 'configuration' wrapper
+    with dictionary-based dataSources/actions, but the current API (April 2026) returns
+    HTTP 500 with that format. The flat format is what the API accepts at create time.
     """
     thresholds = get_thresholds_with_defaults(config)
     kql_database_id = config["kqlDatabase"]["id"]
     ops_config = config.get("operationsAgent", {})
     recipient_user_id = ops_config.get("recipientUserId")
     should_run = ops_config.get("shouldRun", True)
-    
+
     configurations = {
         "goals": [
             "Minimize unplanned equipment downtime across all 5 Saint-Gobain manufacturing plants",
             "Prevent cascading failures by detecting early warning signals in sensor telemetry",
-            "Maintain production quality standards — OEE above 75%, yield above 85%",
+            "Maintain production quality standards with OEE above 75% and yield above 85%",
             "Alert operations teams immediately when equipment enters Fault or Maintenance status",
             "Monitor furnace and process temperatures to prevent thermal damage"
         ],
@@ -145,14 +150,11 @@ def build_configurations_json(config: dict) -> dict:
         ],
         "shouldRun": should_run
     }
-    
-    # Add recipient if configured
+
+    # Add recipient if configured (email or user ID)
     if recipient_user_id:
-        configurations["recipient"] = {
-            "type": "User",
-            "id": recipient_user_id
-        }
-    
+        configurations["recipient"] = recipient_user_id
+
     return configurations
 
 
@@ -202,14 +204,15 @@ def main():
             "payloadType": "InlineBase64"
         }
     ]
-    
+
     item_id, was_created = create_or_update_item(
         workspace_id=workspace_id,
         item_type="OperationsAgent",
         display_name=display_name,
         definition_parts=definition_parts,
         headers=headers,
-        api_base=api_base
+        api_base=api_base,
+        description="Monitors KQL telemetry for Saint-Gobain manufacturing anomalies and triggers Power Automate alerts.",
     )
     
     # Save item ID to config
