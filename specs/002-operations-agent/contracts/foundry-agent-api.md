@@ -4,43 +4,39 @@
 
 ## Overview
 
-The Foundry Agent is invoked by the trigger script via the `azure-ai-projects` SDK. Communication follows the OpenAI-compatible Agents API pattern: create a thread, post a message, run the agent, and poll for completion (handling function-calling tool requests in-process).
+The Foundry Agent is a prompt agent deployed in Azure AI Foundry with function-calling tools. It is **invoked by the Azure Function Wrapper** (not directly by Power Automate). The wrapper handles the thread/run lifecycle; this contract defines the agent's identity, tools, and response format.
 
 ## Agent Identity
 
 | Property | Value |
 |----------|-------|
-| Name | `SG-OperationsAgent` |
+| Name | `SG-FoundryAgent` |
 | Model | `gpt-4o` (configurable via `config.json`) |
 | Type | Prompt agent with function-calling tools |
-| SDK | `azure-ai-projects` (`AgentsClient`) |
+| SDK | `azure-ai-projects` (`AgentsClient`) — for deployment and wrapper invocation |
+| Invoked by | Azure Function Wrapper (via `AgentsClient` thread/run API) |
 
-## Input: User Message (AlertPayload)
+## Input
 
-The trigger script sends the alert as a structured user message to the agent thread:
+The wrapper adds the AlertPayload as a user message to a new thread:
 
 ```
-ANOMALY DETECTED — Immediate Analysis Required
-
-Type: {anomalyType}
-Equipment: {equipmentId}
-Severity: {severity}
-Detected At: {timestamp}
-Triggering Value: {value}
-Threshold: {threshold}
-Source Table: {kqlTable}
-Evaluation Window: {evaluationWindow}
-
-Please analyze this anomaly using the available tools. Query the ontology
-to understand the equipment context (parent line, parent plant, sibling
-equipment, associated sensors). Check recent telemetry for related equipment.
-Provide a structured incident report with context analysis, recommended
-corrective actions (prioritized), and an incident summary.
+User message content (string): 
+{
+  "EquipmentId": "SG-EQ-003",
+  "AnomalyType": "temperature_exceedance",
+  "Value": 1180,
+  "Threshold": 1100,
+  "Severity": "critical",
+  "Timestamp": "2026-04-08T14:30:00Z"
+}
 ```
 
-## Output: Agent Response (IncidentReport)
+The system prompt instructs the agent to interpret this as an anomaly alert and initiate analysis.
 
-The agent's final text response is parsed as a structured incident report. The agent is instructed (via system prompt) to respond in this format:
+## Output: Agent Response (Structured Text)
+
+The agent responds with a structured markdown response. The wrapper returns this as the HTTP response body.
 
 ```
 ## Context Analysis
@@ -52,6 +48,9 @@ The agent's final text response is parsed as a structured incident report. The a
 - Equipment: {equipmentName} ({equipmentId})
 - Related Sensors: {list of sensors on this equipment}
 - Sibling Equipment: {other equipment on the same line}
+
+## Root Cause Hypothesis
+{analysis of why the anomaly occurred, correlating with other data}
 
 ## Recommended Actions
 1. [IMMEDIATE] {action description}
@@ -65,30 +64,29 @@ The agent's final text response is parsed as a structured incident report. The a
 Original: {severity} | Adjusted: {adjusted severity based on context}
 ```
 
-The trigger script extracts:
-- `AgentAnalysis` ← "Context Analysis" section (raw text)
+For incident persistence (optional Power Automate step):
+- `AgentAnalysis` ← "Context Analysis" section
 - `RecommendedActions` ← "Recommended Actions" section (parsed to JSON array)
-- `IncidentSummary` ← "Incident Summary" section (one-line string)
+- `IncidentSummary` ← "Incident Summary" section
 
 ## Function-Calling Tools
 
-The agent has 3 tools it can invoke during analysis:
+The agent has 3 tools. When it issues a tool call, the **Azure Function Wrapper** executes the tool handler and submits results back via `submit_tool_outputs`. See [azure-function-wrapper.md](azure-function-wrapper.md) for handler implementation details.
 
 ### Tool 1: `query_ontology`
 
 Query the Fabric Ontology GQL API for entity relationships.
 
-**Parameters**:
 ```json
 {
   "name": "query_ontology",
-  "description": "Query the Saint-Gobain manufacturing ontology to find entity properties and relationships. Use GQL syntax.",
+  "description": "Query the Saint-Gobain manufacturing ontology to find entity properties and relationships. Use GQL syntax to traverse the entity graph: Plants, Lines, Equipment, Sensors, Products.",
   "parameters": {
     "type": "object",
     "properties": {
       "gql_query": {
         "type": "string",
-        "description": "GQL query to execute. Example: MATCH (e:Equipment)-[:Has_Sensor]->(s:Sensor) WHERE e.EquipmentId = 'SG-EQ-001' RETURN s.Name, s.SensorType"
+        "description": "GQL query. Example: MATCH (e:Equipment)-[:Has_Sensor]->(s:Sensor) WHERE e.EquipmentId = 'SG-EQ-001' RETURN s.Name, s.SensorType"
       }
     },
     "required": ["gql_query"]
@@ -96,23 +94,20 @@ Query the Fabric Ontology GQL API for entity relationships.
 }
 ```
 
-**Middleware Implementation**: The trigger script executes the GQL query against the Fabric Ontology GQL API endpoint (`POST /workspaces/{wsId}/graphqlapis/{ontologyId}/graphql`) and returns the result as a JSON string.
-
 ### Tool 2: `query_telemetry`
 
-Query KQL telemetry data for recent readings.
+Query the KQL database for recent telemetry data.
 
-**Parameters**:
 ```json
 {
   "name": "query_telemetry",
-  "description": "Query the KQL database for recent telemetry data. Use KQL syntax.",
+  "description": "Query the KQL database for recent sensor telemetry, equipment status, or production metrics. Use KQL syntax.",
   "parameters": {
     "type": "object",
     "properties": {
       "kql_query": {
         "type": "string",
-        "description": "KQL query to execute against the telemetry database. Example: SensorTelemetry | where SensorId == 'SG-SN-001' | where Timestamp > ago(1h) | order by Timestamp desc | take 10"
+        "description": "KQL query. Example: SensorTelemetry | where SensorId == 'SG-SN-001' | where Timestamp > ago(1h) | order by Timestamp desc | take 10"
       }
     },
     "required": ["kql_query"]
@@ -120,23 +115,20 @@ Query KQL telemetry data for recent readings.
 }
 ```
 
-**Middleware Implementation**: The trigger script executes the KQL query against the Kusto query endpoint (`POST {queryServiceUri}/v1/rest/query`) and returns the result as a JSON table.
-
 ### Tool 3: `get_equipment_context`
 
-Convenience tool that retrieves full equipment context in a single call (reduces round-trips).
+Combined multi-hop resolution: equipment → line → plant → sibling equipment → sensors.
 
-**Parameters**:
 ```json
 {
   "name": "get_equipment_context",
-  "description": "Get the full context for a piece of equipment: parent line, parent plant, sibling equipment on the same line, and all sensors attached to this equipment.",
+  "description": "Get comprehensive context for a piece of equipment: its parent line, parent plant, sibling equipment on the same line, and all associated sensors. Returns the full equipment hierarchy.",
   "parameters": {
     "type": "object",
     "properties": {
       "equipment_id": {
         "type": "string",
-        "description": "Equipment ID (e.g., SG-EQ-001)"
+        "description": "Equipment ID (e.g., 'SG-EQ-003')"
       }
     },
     "required": ["equipment_id"]
@@ -144,39 +136,20 @@ Convenience tool that retrieves full equipment context in a single call (reduces
 }
 ```
 
-**Middleware Implementation**: Executes a multi-hop GQL query:
-```
-MATCH (p:Plant)-[:Has_Line]->(l:ProductionLine)-[:Has_Equipment]->(e:Equipment)
-WHERE e.EquipmentId = '{equipment_id}'
-OPTIONAL MATCH (e)-[:Has_Sensor]->(s:Sensor)
-OPTIONAL MATCH (l)-[:Has_Equipment]->(sibling:Equipment)
-WHERE sibling.EquipmentId != '{equipment_id}'
-RETURN p, l, e, collect(s) as sensors, collect(sibling) as siblings
-```
+## System Prompt Summary
 
-Returns a structured JSON object:
-```json
-{
-  "equipment": {"id": "SG-EQ-001", "name": "Float Bath", "type": "Furnace"},
-  "line": {"id": "SG-LN-001", "name": "Float Line 1"},
-  "plant": {"id": "SG-PLT-001", "name": "Saint-Gobain Aachen Flat Glass"},
-  "sensors": [{"id": "SG-SN-001", "name": "Bath Temp Primary", "type": "Temperature"}],
-  "siblings": [{"id": "SG-EQ-002", "name": "Annealing Lehr"}]
-}
-```
+The Foundry Agent's system prompt includes:
+1. **Domain context**: Saint-Gobain manufacturing (glass production, 5 plants, product types, quality standards)
+2. **Ontology model**: Plant → Line → Equipment → Sensor hierarchy, relationship types (`Has_Line`, `Has_Equipment`, `Has_Sensor`, `Assigned_To`, `Produces`)
+3. **Instructions**: Always query the ontology before recommending actions. Use `get_equipment_context` first for equipment-related alerts. Check related telemetry for cascading failures.
+4. **Output format**: Structured markdown with sections for Context Analysis, Equipment Hierarchy, Root Cause, Recommended Actions, Incident Summary, Severity Assessment.
+5. **Behavior**: Categorize actions by urgency (immediate/short-term/preventive). Adjust severity based on context. Note data gaps explicitly.
 
 ## Error Handling
 
-| Scenario | Behavior |
-|----------|----------|
-| Agent endpoint unreachable | Retry 3x with exponential backoff (1s, 2s, 4s); log failure; continue to next anomaly |
-| Function call fails (GQL/KQL error) | Return error message to agent; agent produces degraded analysis without that context |
-| Agent exceeds token limit | System prompt truncates historical context; always includes current alert data |
-| Agent response unparseable | Store raw response text as `AgentAnalysis`; set `RecommendedActions` to `[]` and `IncidentSummary` to "Agent response could not be parsed" |
-| Agent times out (>60s) | Cancel run; log timeout; create incident with `AgentAnalysis = "Agent timed out"` |
-
-## Rate Limits
-
-- Maximum 1 concurrent agent invocation per pipeline run
-- Anomalies within the same evaluation window are processed sequentially
-- If >10 anomalies detected in a single run, process first 10 and log overflow warning
+| Scenario | Agent Behavior |
+|----------|---------------|
+| Tool returns error | Agent notes the limitation in its response, proceeds with available data |
+| No ontology data found | Agent provides generic recommendations, explicitly states "equipment not found in ontology" |
+| KQL returns empty | Agent notes "no recent telemetry data available" and focuses on ontology context |
+| Multiple concurrent anomalies | Agent handles each independently based on the alert in the user message |

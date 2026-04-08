@@ -1,224 +1,268 @@
-# Feature Specification: Fabric Operations Agent with Microsoft Foundry Integration
+# Feature Specification: Fabric Operations Agent → Power Automate → Microsoft Foundry Agent
 
 **Feature Branch**: `002-operations-agent`  
 **Created**: 2026-04-08  
-**Status**: Draft  
-**Input**: Build a Fabric Operations Agent that monitors real-time KQL telemetry, detects operational anomalies, and triggers a Microsoft Foundry Agent for intelligent incident response.
+**Updated**: 2026-04-08  
+**Status**: Draft (revised)  
+**Input**: Deploy a Fabric Operations Agent (native RTI item) that monitors real-time KQL data, triggers a Power Automate flow as a custom action, which calls a Microsoft Foundry Agent for intelligent multi-system incident response in a manufacturing context.
 
 ## Architecture Overview
 
-This feature adds an **Operations Agent** layer on top of the existing 001-ontology-e2e deployment. It introduces two new components:
+This feature adds a **three-tier agentic pipeline** on top of the existing 001-ontology-e2e deployment:
 
-1. **Real-Time Monitoring**: KQL-based anomaly detection queries run against 3 telemetry tables (SensorTelemetry, EquipmentStatus, ProductionMetrics) on a scheduled polling interval, detecting temperature exceedances, excessive downtime, OEE drops, fault statuses, and yield degradation.
+1. **Fabric Operations Agent** (native Fabric RTI item): A dedicated Fabric item (`type: OperationsAgent`) configured with business goals, monitoring instructions, and a KQL database data source. The agent autonomously monitors telemetry data in the Eventhouse, generates a playbook of rules/conditions, and decides when to trigger actions. It communicates proactively via Microsoft Teams.
 
-2. **Intelligent Response Agent**: A Microsoft Foundry Agent receives anomaly alerts with full context (plant, equipment, severity, readings) and performs intelligent actions — querying the existing ontology for related equipment, generating corrective action recommendations, creating incident reports, and optionally sending notifications.
+2. **Power Automate Flow** (custom action): When the Operations Agent detects an anomaly and decides to act, it invokes a `PowerAutomateAction` — a custom action wired to a Power Automate flow. The flow receives alert parameters (equipment ID, anomaly type, severity, metric values) and calls the Foundry Agent Wrapper (an Azure Function) via HTTP.
 
-**Relationship to 001-ontology-e2e**: This feature is additive. It consumes data produced by the existing deployment (KQL telemetry tables, ontology entity relationships) but does not modify any existing resources.
+3. **Foundry Agent Wrapper** (Azure Function): A lightweight HTTP-triggered Azure Function that bridges Power Automate's synchronous HTTP call to the Foundry Agent's asynchronous conversation API. It handles the stateful invoke loop: create thread → add message → create run → poll for `requires_action` → execute tool handlers → submit results → return final response. This wrapper also implements the 3 function-calling tool handlers (`query_ontology`, `query_telemetry`, `get_equipment_context`) that call the Ontology GQL API and KQL Management API.
+
+4. **Microsoft Foundry Agent** (multi-system intelligent agent): A prompt agent deployed in Azure AI Foundry with function-calling tools. The Foundry Agent is the "brain" — it queries the manufacturing ontology to understand the equipment hierarchy, checks related sensors/lines, analyzes root causes, generates corrective actions, creates incident reports, and can trigger downstream actions (create work orders, notify maintenance teams, schedule inspections, update ERP systems).
+
+**Relationship to 001-ontology-e2e**: Additive — consumes KQL telemetry and ontology from the existing deployment, does not modify any existing resources.
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    Operations Agent Layer                    │
-│                                                             │
-│  KQL Tables ──► Activator Rules ──► Foundry Agent ──► Actions│
-│  (telemetry)      (anomaly          (analyze,        (reports,│
-│                   detection)         recommend)       notify) │
-└─────────────┬───────────────────────────┬───────────────────┘
-              │ reads                     │ queries
-┌─────────────▼───────────────────────────▼───────────────────┐
-│              Existing 001-ontology-e2e                       │
-│  Eventhouse (KQL)  │  Ontology  │  Lakehouse  │  Sem Model  │
-└─────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────┐
+│                        002 — Operations Agent Layer                      │
+│                                                                          │
+│  ┌──────────────────┐    ┌──────────────────┐    ┌────────────────────┐  │  
+│  ┌──────────────┐  ┌───────────────┐  ┌──────────────────┐  ┌────────────┐│
+│  │ Fabric Ops   │  │ Power Automate│  │ Azure Function   │  │ Foundry    ││
+│  │ Agent (RTI)  │─►│ Flow (custom  │─►│ Wrapper          │─►│ Agent      ││
+│  │              │  │ action)       │  │                  │  │            ││
+│  │• monitors KQL│  │• receives     │  │• invoke loop     │  │• ontology  ││
+│  │• detects     │  │  alert params │  │• tool handlers:  │  │• root cause││
+│  │• Teams notify│  │• HTTP POST    │  │  query_ontology  │  │• actions   ││
+│  │• triggers    │  │  to wrapper   │  │  query_telemetry │  │• incidents ││
+│  └──────┬───────┘  └───────────────┘  │  get_equip_ctx   │  │• work order││
+│         │ reads                        └────────┬─────────┘  └────────────┘│
+│  ┌──────▼───────────────────────────────────────▼──────────────────────────┐│
+│  │                    Existing 001-ontology-e2e                            ││
+│  │   Eventhouse (KQL)  │  Ontology (GQL)  │  Lakehouse  │  Sem Model      ││
+│  └────────────────────────────────────────────────────────────────────────┘│
+└──────────────────────────────────────────────────────────────────────────┘
 ```
+
+### Demo Scenario — "What a multi-system agent can do"
+
+In a glass manufacturing plant, a sensor on a furnace coating line reports temperature 1180°C (above the 1100°C threshold). The chain of events:
+
+1. **Fabric Operations Agent** detects the anomaly in its next evaluation cycle, sends a Teams notification to the plant manager, and triggers the Power Automate custom action with parameters: `EquipmentId=SG-EQ-003, AnomalyType=temperature_exceedance, Value=1180, Threshold=1100, Severity=critical`.
+
+2. **Power Automate** receives the trigger, formats the payload, and calls the Foundry Agent via HTTP.
+
+3. **Foundry Agent** performs multi-system analysis:
+   - **Ontology query**: Resolves SG-EQ-003 → "Coating Robot C1" → "Coating Line A" → "Isover Chemille Insulation" plant. Finds sibling equipment and associated sensors on the same line.
+   - **Telemetry query**: Checks if other sensors on the line also show anomalies — discovers vibration is elevated on the adjacent mixing unit → potential cascading failure.
+   - **Root cause analysis**: Correlates temperature spike with recent equipment status changes — identifies that a cooling system went into "Maintenance" 30 minutes ago.
+   - **Corrective actions**: (1) Emergency — reduce furnace load by 20%, (2) Short-term — dispatch maintenance to inspect cooling system, (3) Long-term — schedule predictive maintenance for all cooling units on line.
+   - **Incident report**: Generates a structured report with severity, affected equipment tree, timeline, root cause hypothesis, and action plan.
+   - **Downstream actions**: Creates a work order in the ERP/CMMS system, updates the maintenance schedule, notifies the line supervisor via Teams.
 
 ## User Scenarios & Testing
 
-### User Story 1 — Configure Anomaly Detection Rules (Priority: P1)
+### User Story 1 — Deploy Fabric Operations Agent (Priority: P1)
 
-As a manufacturing operations engineer, I can deploy a set of anomaly detection rules that continuously monitor the 4 KQL telemetry tables and fire alerts when operational thresholds are breached, so that problems are detected automatically without manual dashboard watching.
+As a manufacturing operations engineer, I can deploy a Fabric Operations Agent item that monitors the KQL database for anomalies in sensor telemetry, equipment status, and production metrics, and autonomously triggers actions when it detects problems.
 
-**Why this priority**: Without anomaly detection, there is nothing to trigger the Foundry Agent. This is the foundational data pipeline for the entire feature.
+**Why this priority**: The Operations Agent is the entry point of the entire pipeline. Without it, nothing triggers.
 
-**Independent Test**: Deploy the monitoring rules, then ingest telemetry data that exceeds thresholds (e.g., temperature >1100°C). Verify that an alert event is generated within the configured evaluation window.
+**Independent Test**: Deploy the Operations Agent via the Fabric REST API (`/items` with `type: OperationsAgent` and `Configurations.json` definition), then verify it appears in the workspace, has the correct data source (KQL database), and starts monitoring.
 
 **Acceptance Scenarios**:
 
-1. **Given** KQL tables exist with telemetry data, **When** I run the monitoring deployment script, **Then** anomaly detection rules are created for all 5 anomaly types (temperature, downtime, OEE, fault status, yield).
-2. **Given** rules are deployed, **When** a SensorTelemetry row has Temperature >1100°C, **Then** the temperature anomaly rule fires within the evaluation window.
-3. **Given** rules are deployed, **When** an EquipmentStatus row has RunHours exceeding downtime threshold, **Then** the downtime anomaly rule fires.
-4. **Given** rules are deployed, **When** a ProductionMetrics row has OEE <0.75, **Then** the OEE anomaly rule fires.
-5. **Given** rules are deployed, **When** an EquipmentStatus row has Status = "Fault" or "Maintenance", **Then** the equipment fault rule fires.
-6. **Given** rules are deployed, **When** the calculated yield (1 − Defective/Produced) drops below the configured threshold, **Then** the yield anomaly rule fires.
-7. **Given** rules are deployed, **When** telemetry values are within normal ranges, **Then** no false alerts are generated.
-8. **Given** rules already exist, **When** I re-run the deployment script, **Then** rules are updated in place without duplication (idempotent).
-9. **Given** rules are deployed, **Then** each rule evaluation enriches the alert payload with contextual data: EquipmentId, PlantId (resolved via ontology relationships), anomaly type, severity level, and the triggering metric value.
+1. **Given** the Eventhouse and KQL database exist with telemetry data, **When** I run `deploy/Deploy-OperationsAgent.ps1`, **Then** a Fabric Operations Agent item is created in the workspace via the REST API with the correct `Configurations.json` definition.
+2. **Given** the Operations Agent definition, **Then** it contains:
+   - `goals`: Manufacturing-specific business objectives (reduce downtime, prevent cascading failures, maintain quality standards)
+   - `instructions`: Monitoring rules for the 5 anomaly types (temperature >threshold, downtime >threshold, OEE <threshold, fault/maintenance status, yield below threshold)
+   - `dataSources`: One entry of `type: "KustoDatabase"` pointing to the existing KQL database
+   - `actions`: One `PowerAutomateAction` entry with parameters (EquipmentId, AnomalyType, Value, Threshold, Severity)
+3. **Given** the agent is deployed and started (`shouldRun: true`), **When** telemetry with Temperature >1100°C is ingested into KQL, **Then** the agent detects the condition and triggers its Power Automate action.
+4. **Given** the agent is running, **When** telemetry values are within normal ranges, **Then** no actions are triggered (no false positives).
+5. **Given** the agent is deployed, **Then** the agent ID is saved to `config.json` under `operationsAgent.id`.
+6. **Given** the agent already exists, **When** I re-run the deployment script, **Then** the definition is updated in place (idempotent via `updateDefinition` API).
+7. **Given** the agent is configured with a recipient, **Then** it sends proactive Teams notifications via the Fabric Operations Agent Teams app when anomalies are detected.
 
 ---
 
-### User Story 2 — Deploy Foundry Agent with Ontology Tools (Priority: P1)
+### User Story 2 — Configure Power Automate Custom Action (Priority: P1)
 
-As a manufacturing operations engineer, I can deploy a Microsoft Foundry Agent that receives anomaly alerts and uses the existing ontology to analyze context, generate corrective actions, and create incident reports.
+As a manufacturing operations engineer, I can configure a Power Automate flow that receives alert parameters from the Operations Agent and invokes the Foundry Agent via HTTP.
 
-**Why this priority**: The Foundry Agent is the intelligent core. Without it, detected anomalies have no automated response. This must work independently — even if triggered manually.
+**Why this priority**: Power Automate is the bridge between Fabric's native Operations Agent and the external Foundry Agent. Without it, detected anomalies can't reach the intelligent agent.
 
-**Independent Test**: Deploy the Foundry Agent, then invoke it directly (via HTTP or SDK) with a sample alert payload. Verify it returns a structured response with context analysis, recommended actions, and an incident report.
+**Independent Test**: Trigger the Power Automate flow manually with sample parameters and verify it calls the Foundry Agent endpoint and returns a response.
 
 **Acceptance Scenarios**:
 
-1. **Given** the ontology is deployed, **When** I run the Foundry Agent deployment script, **Then** an agent is created in Azure AI Foundry with tools for ontology querying and action execution.
-2. **Given** the agent is deployed, **When** I invoke it with an alert payload `{"anomalyType": "temperature_exceedance", "equipmentId": "SG-EQ-001", "value": 1150, "threshold": 1100, "severity": "high"}`, **Then** the agent returns a structured response containing context analysis, recommended corrective actions, and an incident summary.
-3. **Given** the agent receives an alert, **When** it queries the ontology for context, **Then** it resolves the equipment's parent line, parent plant, sibling equipment on the same line, and associated sensors.
-4. **Given** the agent receives a "Fault" status alert, **Then** the recommended actions include checking related equipment on the same production line and verifying upstream/downstream sensor readings.
-5. **Given** the agent is deployed, **Then** its system prompt includes the Saint-Gobain manufacturing domain context (plant names, equipment types, product lines) and the ontology relationship model (Plant→Line→Equipment→Sensor).
-6. **Given** the agent is deployed, **Then** it has the following tool capabilities: query ontology entities, query ontology relationships, query time-series data, generate incident report.
-7. **Given** the agent is deployed, **When** I invoke it with the same alert twice, **Then** it produces consistent analysis (deterministic for the same input context).
-8. **Given** the agent already exists, **When** I re-run deployment, **Then** the agent definition is updated without creating a duplicate (idempotent).
-9. **Given** the agent is deployed, **Then** the Foundry endpoint URL and agent ID are saved to `config.json` under a new `foundryAgent` section.
+1. **Given** the Operations Agent action is of `kind: "PowerAutomateAction"`, **When** I configure the custom action in Fabric, **Then** the connection string links to a Power Automate flow with the Fabric Activator trigger connector.
+2. **Given** the flow is created, **Then** it accepts these dynamic parameters from the Operations Agent: `EquipmentId` (string), `AnomalyType` (string), `Value` (number), `Threshold` (number), `Severity` (string: low/medium/high/critical).
+3. **Given** the flow receives parameters, **When** it executes, **Then** it calls the Foundry Agent Wrapper (Azure Function) via HTTP POST with a JSON payload containing all alert parameters plus a timestamp.
+4. **Given** the Foundry Agent returns a response, **Then** the flow can optionally log the response or trigger a follow-up action (e.g., post to Teams channel, create a Planner task).
+5. **Given** the Foundry Agent is unreachable, **When** the flow attempts the HTTP call, **Then** Power Automate's built-in retry policy handles retries (configurable).
+6. **Given** the flow is set up, **Then** the Power Automate connection string is documented in `config.json` under `operationsAgent.powerAutomateConnectionString` for reference.
 
 ---
 
-### User Story 3 — Connect Anomaly Detection to Foundry Agent (Priority: P1)
+### User Story 3 — Deploy Foundry Agent with Multi-System Capabilities (Priority: P1)
 
-As a manufacturing operations engineer, I can have detected anomalies automatically trigger the Foundry Agent, so that the full monitoring-to-response pipeline works end-to-end without manual intervention.
+As a manufacturing operations engineer, I can deploy a Microsoft Foundry Agent that receives anomaly alerts and performs intelligent multi-system analysis — querying the ontology, analyzing telemetry context, generating root cause hypotheses, recommending corrective actions, and triggering downstream systems.
 
-**Why this priority**: This is the integration glue. Without it, stories 1 and 2 are isolated — anomalies are detected but not acted upon.
+**Why this priority**: The Foundry Agent is the intelligent core that transforms a simple alert into a comprehensive incident response. This is what makes the demo compelling.
 
-**Independent Test**: Ingest anomalous telemetry data into KQL. Verify that the anomaly rule fires, the trigger mechanism invokes the Foundry Agent, and the agent produces a response.
+**Independent Test**: Deploy the Foundry Agent, then invoke it directly (via SDK or HTTP) with a sample alert payload. Verify it returns a structured response with ontology-based context, root cause analysis, and multi-step corrective actions.
 
 **Acceptance Scenarios**:
 
-1. **Given** anomaly rules and Foundry Agent are deployed, **When** I run the trigger integration deployment, **Then** a Fabric Data Pipeline with Notebook is configured to poll for anomalies and invoke the Foundry Agent.
-2. **Given** the trigger is configured, **When** a temperature anomaly is detected in the next polling cycle, **Then** the Foundry Agent is invoked with the full alert context payload.
-3. **Given** the trigger is configured, **When** multiple anomalies fire simultaneously (e.g., temperature AND fault status on the same equipment), **Then** each anomaly triggers a separate Foundry Agent invocation.
-4. **Given** the Foundry Agent is unreachable (e.g., endpoint down), **When** an anomaly fires, **Then** the trigger mechanism retries up to 3 times with exponential backoff and logs the failure.
-5. **Given** the end-to-end pipeline is deployed, **When** I ingest a SensorTelemetry row with Temperature=1200°C, **Then** the full chain executes: detection → trigger → agent analysis → structured response.
-6. **Given** the pipeline is running, **Then** all trigger invocations are logged with timestamp, anomaly type, equipment ID, and agent response status.
+1. **Given** the ontology is deployed (001), **When** I run `deploy/deploy_foundry_agent.py`, **Then** a prompt agent is created in Azure AI Foundry with manufacturing domain context and function-calling tools.
+2. **Given** the agent is deployed, **When** I invoke it with `{"equipmentId": "SG-EQ-003", "anomalyType": "temperature_exceedance", "value": 1180, "threshold": 1100, "severity": "critical"}`, **Then** the agent returns a structured JSON response with: context analysis, root cause hypothesis, corrective actions (immediate/short-term/long-term), and an incident summary.
+3. **Given** the agent receives an alert, **Then** it uses the Ontology GQL API to resolve the equipment hierarchy: equipment → parent line → parent plant, sibling equipment on the same line, associated sensors.
+4. **Given** the agent has ontology context, **Then** it checks related equipment telemetry to detect potential cascading failures (e.g., cooling system in Maintenance while furnace temperature spikes).
+5. **Given** the agent generates corrective actions, **Then** actions are categorized by urgency: `immediate` (e.g., reduce load), `short_term` (e.g., dispatch maintenance), `long_term` (e.g., schedule predictive maintenance).
+6. **Given** the agent is deployed, **Then** its system prompt includes:
+   - Saint-Gobain manufacturing domain context (glass production, 5 plants, product types)
+   - The ontology entity model (Plant→Line→Equipment→Sensor) and relationship types
+   - Instructions to always query the ontology before recommending actions
+   - Output format specification (structured JSON with sections for context, root_cause, actions, incident)
+7. **Given** the agent is deployed, **Then** it has function-calling tools for: `query_ontology` (GQL entity/relationship queries), `query_telemetry` (KQL time-series queries against the Eventhouse), `get_equipment_context` (combined multi-hop resolution: equipment → line → plant → sibling equipment → sensors).
+8. **Given** the agent already exists, **When** I re-run deployment, **Then** it updates without duplication (idempotent).
+9. **Given** the agent is deployed, **Then** the Foundry project endpoint and agent name are saved to `config.json` under `foundryAgent`.
 
 ---
 
-### User Story 4 — Configure Alert Thresholds (Priority: P2)
+### User Story 4 — End-to-End Pipeline Validation (Priority: P1)
 
-As a manufacturing operations engineer, I can configure anomaly detection thresholds in `config.json` so that different deployment environments can use different sensitivity levels without modifying code.
+As a demo engineer, I can demonstrate the full chain: anomalous telemetry → Operations Agent detection → Power Automate trigger → Foundry Agent analysis → multi-system response.
 
-**Why this priority**: Configurable thresholds enable reuse across environments and easy tuning, but the feature works with hardcoded defaults if this is not implemented.
+**Why this priority**: The demo value is in the end-to-end experience. If any link in the chain is broken, the demo fails.
 
-**Independent Test**: Modify threshold values in `config.json`, re-deploy rules, and verify the new thresholds are applied.
+**Independent Test**: Ingest a SensorTelemetry row with Temperature=1200°C. Verify: (1) Operations Agent detects it in Teams, (2) Power Automate flow runs, (3) Foundry Agent returns a response with ontology context.
 
 **Acceptance Scenarios**:
 
-1. **Given** `config.json` has a `monitoring.thresholds` section, **When** I deploy monitoring rules, **Then** the rules use the configured threshold values.
-2. **Given** thresholds are configured as `{"temperature_max": 1050, "downtime_max_minutes": 120, "oee_min": 0.80, "yield_min": 0.90}`, **When** a temperature of 1060°C is ingested, **Then** the temperature rule fires (using the configured 1050 threshold, not the default 1100).
-3. **Given** `config.json` does not have a `monitoring.thresholds` section, **When** I deploy rules, **Then** sensible defaults are used: temperature_max=1100, downtime_max_minutes=150, oee_min=0.75, yield_min=0.85.
-4. **Given** threshold configuration, **Then** the following thresholds are configurable: `temperature_max`, `downtime_max_minutes`, `oee_min`, `yield_min`, `fault_statuses` (list of status strings).
+1. **Given** all three components are deployed (Operations Agent, Power Automate flow, Foundry Agent), **When** I ingest anomalous telemetry data, **Then** the full chain executes end-to-end.
+2. **Given** the chain executes, **Then** the Operations Agent sends a Teams notification with anomaly context.
+3. **Given** the chain executes, **Then** the Power Automate flow logs show a successful run with the alert parameters.
+4. **Given** the chain executes, **Then** the Foundry Agent returns a structured response including equipment hierarchy, root cause analysis, and corrective actions.
+5. **Given** the full pipeline, **Then** end-to-end latency from data ingestion to Foundry Agent response is under 5 minutes (dominated by Operations Agent evaluation cycle).
 
 ---
 
-### User Story 5 — Foundry Agent Notifications (Priority: P3)
+### User Story 5 — Configure Alert Thresholds & Agent Goals (Priority: P2)
 
-As a plant manager, I can receive notifications (Teams message or email) when the Foundry Agent processes a high-severity anomaly, so that critical issues are escalated to people who can act.
+As a manufacturing operations engineer, I can customize the Operations Agent's business goals, monitoring instructions, and alert thresholds without modifying code, so that different plants or domains can reuse this pattern.
 
-**Why this priority**: Notifications add communication value but the core detection-analysis pipeline works without them. This can be added after the core is proven.
-
-**Independent Test**: Deploy with notifications enabled, trigger a high-severity anomaly, and verify a Teams/email message is delivered.
+**Why this priority**: Configurable thresholds enable reuse, but the feature works with hardcoded manufacturing defaults if not implemented.
 
 **Acceptance Scenarios**:
 
-1. **Given** notifications are enabled in config, **When** the Foundry Agent processes a "high" severity anomaly, **Then** a notification is sent to the configured channel.
-2. **Given** notifications are enabled, **When** a "low" severity anomaly is processed, **Then** no notification is sent (only high and critical trigger notifications).
-3. **Given** notification delivery fails, **Then** the failure is logged but does not block the agent's response pipeline.
-4. **Given** notifications are not configured, **Then** the feature works normally without attempting to send notifications.
+1. **Given** `config.json` has an `operationsAgent.thresholds` section, **When** I deploy the Operations Agent, **Then** the goals and instructions in `Configurations.json` use the configured thresholds.
+2. **Given** no thresholds section exists, **Then** sensible defaults are used: temperature_max=1100, downtime_max_minutes=150, oee_min=0.75, yield_min=0.85.
+3. **Given** threshold configuration, **Then** the following are configurable: `temperature_max`, `downtime_max_minutes`, `oee_min`, `yield_min`, `fault_statuses` (list of status strings).
 
 ---
 
-### User Story 6 — Incident Report Persistence (Priority: P3)
+### User Story 6 — Foundry Agent Multi-System Actions (Priority: P3)
 
-As an operations manager, I can review historical incident reports generated by the Foundry Agent, so that I have an audit trail of anomalies and the recommended actions taken.
+As a plant manager, I want the Foundry Agent to not just analyze alerts but also take actions across systems — creating work orders, updating maintenance schedules, notifying specific teams, and logging incidents — so that the response is fully automated.
 
-**Why this priority**: Persistence enables historical analysis but the agent provides value even without it (by returning reports in real-time).
-
-**Independent Test**: Trigger multiple anomalies, then query the incident store and verify all reports are retrievable with correct metadata.
+**Why this priority**: Multi-system actions demonstrate the full potential of the agentic pipeline but require external system integration that may not be available in every demo environment.
 
 **Acceptance Scenarios**:
 
-1. **Given** incident persistence is enabled, **When** the Foundry Agent generates an incident report, **Then** the report is saved to the Lakehouse as a Delta table row.
-2. **Given** reports are persisted, **Then** each report includes: incident ID, timestamp, anomaly type, severity, equipment ID, plant ID, agent analysis, recommended actions, and resolution status.
-3. **Given** multiple incidents are persisted, **When** I query the incident table, **Then** reports are ordered by timestamp and filterable by severity, plant, and anomaly type.
+1. **Given** the Foundry Agent receives a critical alert, **Then** it generates a structured incident report and logs it to the Lakehouse `FACT_INCIDENTS` Delta table.
+2. **Given** the Foundry Agent generates corrective actions, **Then** each action includes: action type, urgency level, responsible team, description, and estimated impact.
+3. **Given** the Foundry Agent has access to a notification tool, **When** severity is "critical", **Then** it sends a Teams adaptive card to the configured plant manager channel with the incident summary and recommended actions.
+4. **Given** the Foundry Agent generates a work order recommendation, **Then** the work order payload includes: equipment ID, line, plant, maintenance type, priority, estimated duration, and a description derived from the root cause analysis.
 
 ---
 
 ### Edge Cases
 
-- What happens when the Foundry Agent endpoint is unavailable? → Trigger mechanism retries 3 times with exponential backoff, then logs the failure. Anomaly detection continues independently.
-- What happens when two anomalies fire for the same equipment within seconds? → Each anomaly triggers a separate agent invocation. The agent should deduplicate based on equipment + anomaly type + time window in its analysis.
-- What happens when the ontology is not deployed (no context available)? → The Foundry Agent operates in degraded mode — it still processes the alert and generates basic recommendations, but cannot resolve equipment hierarchy or sibling relationships.
-- What happens when KQL tables have no data (empty Eventhouse)? → Anomaly rules have nothing to evaluate — no false positives are generated. Deployment itself succeeds even with empty tables.
-- What happens when `config.json` has invalid threshold values (e.g., negative temperature)? → Deployment script validates thresholds before creating rules and fails with a descriptive error.
-- What happens when the Foundry Agent exceeds its token limit on a complex alert? → Agent truncates historical context but always includes the current alert data and immediate equipment hierarchy.
-- What happens when Fabric capacity is paused? → Activator rules stop evaluating. When capacity resumes, rules resume from the current point — no backfill of missed windows.
-- What happens when both the sample ingested data AND the live simulator are producing data? → Both data sources coexist in the same KQL tables. Anomaly rules evaluate all rows regardless of source.
+- What happens when the Foundry Agent endpoint is unavailable? → Power Automate flow retries per its configured retry policy. Operations Agent continues monitoring independently.
+- What happens when two anomalies fire for the same equipment within the same evaluation cycle? → Operations Agent may batch them. Each distinct anomaly type gets its own action trigger with separate parameters.
+- What happens when the ontology is not deployed? → Foundry Agent operates in degraded mode — still processes the alert and generates basic recommendations, but cannot resolve equipment hierarchy.
+- What happens when KQL tables have no data? → Operations Agent has nothing to evaluate — no false positives. Deployment itself succeeds with empty tables.
+- What happens when `config.json` has invalid threshold values? → Deployment script validates thresholds before generating the `Configurations.json` and fails with a descriptive error.
+- What happens when Fabric capacity is paused? → Operations Agent stops evaluating. When capacity resumes, agent resumes from current point — no backfill.
+- What happens when the Power Automate flow connection expires? → Action invocation fails. Operations Agent still sends Teams notifications. Flow connection needs manual re-authentication.
+- What happens when both sample data AND live simulator are producing telemetry? → Both coexist in KQL. Operations Agent evaluates all rows regardless of source.
 
 ## Requirements
 
 ### Functional Requirements
 
-#### Anomaly Detection (Monitoring Layer)
+#### Fabric Operations Agent (Monitoring Layer)
 
-- **FR-001**: System MUST monitor 3 KQL telemetry tables (SensorTelemetry, EquipmentStatus, ProductionMetrics) for anomalous conditions using scheduled KQL anomaly detection queries executed via a Fabric Data Pipeline.
-- **FR-002**: System MUST detect 5 anomaly types: temperature exceedance (>threshold), excessive downtime (>threshold minutes), OEE below target (<threshold), equipment fault/maintenance status, and production yield below threshold.
-- **FR-003**: Each anomaly detection rule MUST enrich its alert payload with: equipment ID, resolved plant ID, anomaly type, severity level (low/medium/high/critical), triggering metric value, and threshold that was breached.
-- **FR-004**: Anomaly detection MUST work with both pre-ingested sample data and live telemetry simulator data.
+- **FR-001**: System MUST deploy a Fabric Operations Agent item (`type: OperationsAgent`) via the Fabric REST API with a `Configurations.json` definition containing goals, instructions, a KQL database data source, and a Power Automate custom action.
+- **FR-002**: The Operations Agent's instructions MUST define monitoring rules for 5 anomaly types: temperature exceedance, excessive downtime, OEE below target, equipment fault/maintenance status, and production yield below threshold.
+- **FR-003**: The Operations Agent MUST use the existing Eventhouse KQL database as its single data source (`type: "KustoDatabase"`).
+- **FR-004**: The Operations Agent's custom action MUST be of `kind: "PowerAutomateAction"` with parameters: EquipmentId, AnomalyType, Value, Threshold, Severity.
 
-#### Foundry Agent (Intelligent Response)
+#### Power Automate Integration (Bridge Layer)
 
-- **FR-005**: System MUST deploy a Microsoft Foundry Agent in Azure AI Foundry with a system prompt containing Saint-Gobain manufacturing domain context and the ontology relationship model.
-- **FR-006**: The Foundry Agent MUST have 3 function-calling tools: `query_ontology` (entity lookup + relationship traversal), `query_telemetry` (KQL time-series queries), and `get_equipment_context` (multi-hop hierarchy resolution). Incident report generation is handled by the agent's natural language output, parsed by the trigger script.
-- **FR-007**: The Foundry Agent MUST accept an alert payload and return a structured response containing: context analysis (what happened, where, affected hierarchy), recommended corrective actions (ordered by priority), and an incident summary.
-- **FR-008**: The Foundry Agent MUST be able to query the existing ontology (deployed in 001) to resolve equipment relationships — parent line, parent plant, sibling equipment, and associated sensors.
+- **FR-005**: A Power Automate flow MUST be created with the Fabric Activator trigger connector, accepting the Operations Agent's action parameters.
+- **FR-006**: The Power Automate flow MUST call the Foundry Agent Wrapper (Azure Function) via HTTP POST with a JSON payload containing all alert parameters plus a timestamp.
+- **FR-007**: The Power Automate flow MUST handle errors gracefully — logging failures without blocking the Operations Agent's monitoring loop.
 
-#### Integration (Trigger Pipeline)
+#### Foundry Agent Wrapper (Azure Function)
 
-- **FR-009**: System MUST connect anomaly detection output to Foundry Agent input via a Fabric Data Pipeline that runs a Notebook on a scheduled polling interval (default: 5 minutes).
-- **FR-010**: The trigger mechanism MUST invoke the Foundry Agent within one polling interval plus agent execution time (default: ~7 minutes worst case).
-- **FR-011**: The trigger mechanism MUST retry failed invocations up to 3 times with exponential backoff.
-- **FR-012**: All trigger invocations MUST be logged with timestamp, anomaly type, equipment ID, and response status.
+- **FR-008**: An Azure Function MUST be deployed that exposes an HTTP-triggered endpoint accepting alert payloads and returning the Foundry Agent's structured response synchronously.
+- **FR-009**: The Azure Function MUST implement the Foundry Agent invocation loop: create thread → add message → create run → poll for `requires_action` → execute tool handlers → submit tool results → poll until completion → return final response.
+- **FR-010**: The Azure Function MUST implement 3 tool handlers called when the Foundry Agent requests function execution:
+  - `query_ontology`: Calls the Ontology GQL API to query entities and traverse relationships
+  - `query_telemetry`: Calls the KQL Management API to query time-series data from the Eventhouse
+  - `get_equipment_context`: Multi-hop resolution combining GQL traversal (equipment → line → plant → siblings → sensors)
+
+#### Foundry Agent (Intelligent Response Layer)
+
+- **FR-011**: System MUST deploy a Microsoft Foundry prompt agent in Azure AI Foundry with a system prompt containing Saint-Gobain manufacturing domain context and the ontology relationship model.
+- **FR-012**: The Foundry Agent MUST return a structured JSON response containing: context analysis, root cause hypothesis, corrective actions (immediate/short-term/long-term), and an incident summary.
+- **FR-013**: The Foundry Agent MUST query the existing ontology (deployed in 001) via its function-calling tools to resolve equipment relationships — parent line, parent plant, sibling equipment, and associated sensors.
 
 #### Configuration
 
-- **FR-013**: Alert thresholds MUST be configurable via `config.json` under a `monitoring` section, with sensible defaults when not specified.
-- **FR-014**: Foundry Agent endpoint URL and agent ID MUST be stored in `config.json` under a `foundryAgent` section.
-- **FR-015**: Notification channels (Teams webhook URL, email addresses) MUST be configurable in `config.json` under a `notifications` section.
+- **FR-014**: Alert thresholds MUST be configurable via `config.json` under an `operationsAgent.thresholds` section, with sensible defaults when not specified.
+- **FR-015**: Foundry Agent project endpoint and agent name MUST be stored in `config.json` under a `foundryAgent` section.
+- **FR-016**: Operations Agent ID and Power Automate connection reference MUST be stored in `config.json` under an `operationsAgent` section.
+- **FR-017**: Azure Function wrapper URL MUST be stored in `config.json` under a `foundryAgent.wrapperUrl` field.
 
 #### Deployment
 
-- **FR-016**: All deployment scripts MUST follow existing patterns: Python scripts for API calls, PowerShell wrappers for orchestration, `DefaultAzureCredential`/`az account get-access-token` for authentication.
-- **FR-017**: Deployment MUST NOT modify any existing 001-ontology-e2e resources (Lakehouse tables, KQL tables, ontology definition, semantic model, data agent).
-- **FR-018**: All deployment scripts MUST be idempotent — safe to re-run without creating duplicate resources.
+- **FR-018**: All deployment scripts MUST follow existing patterns: Python scripts for API calls, PowerShell wrappers for orchestration, `DefaultAzureCredential` for authentication.
+- **FR-019**: Deployment MUST NOT modify any existing 001-ontology-e2e resources.
+- **FR-020**: All deployment scripts MUST be idempotent.
 
 ### Key Entities
 
-- **AnomalyRule**: Defines a monitoring condition — target KQL table, field to watch, operator, threshold, severity level, evaluation window.
-- **AlertPayload**: The data packet sent when an anomaly fires — anomaly type, equipment ID, plant ID, triggering value, threshold, severity, timestamp.
-- **IncidentReport**: The Foundry Agent's structured output — incident ID, context analysis, recommended actions, severity, affected equipment hierarchy.
-- **FoundryAgent**: The AI agent configuration — system prompt, available tools, endpoint URL, agent ID.
+- **OperationsAgent**: Fabric RTI item — `Configurations.json` with goals, instructions, dataSources (KustoDatabase), actions (PowerAutomateAction), playbook, shouldRun state.
+- **PowerAutomateFlow**: The bridge — Fabric Activator trigger connector → HTTP POST to Azure Function wrapper → optional follow-up actions.
+- **FoundryAgentWrapper**: Azure Function — HTTP-triggered, implements the Foundry Agent invoke loop + 3 tool handlers (query_ontology, query_telemetry, get_equipment_context) that call Ontology GQL API and KQL Management API.
+- **FoundryAgent**: Azure AI Foundry prompt agent — system prompt, function-calling tool definitions, manufacturing domain context.
+- **AlertPayload**: Parameters passed through the chain — EquipmentId, AnomalyType, Value, Threshold, Severity, Timestamp.
+- **IncidentReport**: Foundry Agent's structured output — context analysis, root cause, corrective actions, incident summary, affected equipment tree.
 
 ## Success Criteria
 
 ### Measurable Outcomes
 
-- **SC-001**: Anomaly detection rules fire within the configured evaluation window when threshold-breaching data is ingested into KQL tables.
-- **SC-002**: Foundry Agent produces a structured response (context analysis + corrective actions + incident summary) for 100% of received alert payloads.
-- **SC-003**: End-to-end pipeline (anomaly detection → agent invocation → response) completes within one polling interval plus agent execution time (~7 minutes worst case with 5-minute poll).
-- **SC-004**: Zero false positives generated when all telemetry values are within normal operating ranges during a 24-hour test period.
-- **SC-005**: Re-running the full deployment on an existing environment completes without errors (idempotent).
-- **SC-006**: The Foundry Agent correctly resolves equipment hierarchy (equipment → line → plant) for all 5 plants in the ontology when queried via alert context.
-- **SC-007**: All deployment steps complete successfully from a single orchestrator script invocation.
+- **SC-001**: Operations Agent detects anomalies and triggers its Power Automate action when threshold-breaching telemetry is ingested into KQL.
+- **SC-002**: Power Automate flow successfully invokes the Foundry Agent endpoint and passes all alert parameters.
+- **SC-003**: Foundry Agent produces a structured response (context + root cause + corrective actions + incident summary) for 100% of received alerts.
+- **SC-004**: End-to-end pipeline (ingestion → detection → trigger → analysis → response) completes within 5 minutes.
+- **SC-005**: Zero false positives when all telemetry values are within normal ranges during a 24-hour test period.
+- **SC-006**: Foundry Agent correctly resolves equipment hierarchy (equipment → line → plant) for all 5 plants via ontology queries.
+- **SC-007**: Re-running full deployment on an existing environment completes without errors (idempotent).
+- **SC-008**: Operations Agent sends Teams notifications via the Fabric Operations Agent Teams app when anomalies are detected.
 
 ## Assumptions
 
-- The 001-ontology-e2e deployment is complete and operational (workspace, Lakehouse, Eventhouse, KQL tables, ontology, semantic model, data agent all exist).
-- Azure AI Foundry (Microsoft Foundry) is available in the same region as the Fabric workspace, and the user has permissions to create agents.
-- Fabric Activator (Reflex) is available on the target Fabric capacity for anomaly rule evaluation (if Activator is not available, Eventstream-based detection is the fallback).
-- The existing ontology's GQL API supports querying entity relationships programmatically from the Foundry Agent tools.
-- `config.json` at `ontologies/SaintGobain/config.json` already contains workspace, Lakehouse, Eventhouse, KQL database, and ontology IDs from the 001 deployment.
-- Python `azure-ai-projects` or equivalent Foundry SDK is available for agent deployment.
-- KQL tables already contain data (either from sample ingestion or the live simulator) — the monitoring layer evaluates existing data, it does not ingest new data.
-- Notification delivery (Teams, email) depends on external webhook/SMTP configuration provided by the user and is not provisioned by these scripts.
+- The 001-ontology-e2e deployment is complete (workspace, Lakehouse, Eventhouse, KQL tables, ontology, semantic model, data agent).
+- Fabric Operations Agent (preview) is enabled on the tenant — requires Fabric admin to enable the preview feature and Copilot/Azure OpenAI permissions.
+- Azure AI Foundry is available and the user has permissions to create prompt agents.
+- An Azure subscription is available for deploying the Azure Function wrapper (can be the same subscription as the Fabric capacity).
+- Power Automate is available via the user's Microsoft 365 license for creating flows with the Fabric Activator connector.
+- The Fabric Operations Agent Teams app is installed for recipients to receive proactive notifications.
+- `config.json` at `ontologies/SaintGobain/config.json` already contains workspace, Eventhouse, KQL database, and ontology IDs.
+- The `azure-ai-projects` SDK is available for Foundry Agent deployment.
+- KQL tables contain data (either from sample ingestion or live simulator).
+- Power Automate flow connection setup requires a one-time manual step (copy connection string from Fabric into the flow builder) that cannot be fully automated via script — the deployment script creates the Operations Agent definition, and the quickstart documents the Power Automate manual configuration step.

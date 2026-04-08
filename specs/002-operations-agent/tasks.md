@@ -1,160 +1,145 @@
-# Tasks: Fabric Operations Agent with Microsoft Foundry Integration
+# Tasks: Fabric Operations Agent → Power Automate → Azure Function Wrapper → Foundry Agent
 
 **Input**: Design documents from `/specs/002-operations-agent/`
-**Prerequisites**: plan.md ✅, spec.md ✅, research.md ✅, data-model.md ✅, contracts/ ✅, quickstart.md ✅
-
-**Tests**: Included — plan.md explicitly lists test files (`test_monitoring.py`, `test_foundry_agent.py`, `test_e2e_pipeline.py`) as deliverables.
-
-**Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story. US1 and US2 are independent P1 stories that can be implemented in parallel.
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, quickstart.md, contracts/ (alert-payload.md, azure-function-wrapper.md, config-extensions.md, foundry-agent-api.md, operations-agent-def.md)
 
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel (different files, no dependencies)
 - **[Story]**: Which user story this task belongs to (US1–US6)
-- Exact file paths included in all descriptions
+- Exact file paths included in descriptions
+
+## Deployment Order Constraint
+
+Per `plan.md`, deployment must follow: **Foundry Agent → Azure Function Wrapper → Operations Agent → Power Automate (manual)**. Task phases respect this ordering.
 
 ---
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-**Purpose**: Create directory structure and extend configuration for the Operations Agent layer
+**Purpose**: Create folder structure, extend config, establish project skeleton
 
-- [ ] T001 Create directory structure: `ontologies/SaintGobain/monitoring/` and `ontologies/SaintGobain/foundry-agent/`
-- [ ] T002 Extend `ontologies/SaintGobain/config.json` with `monitoring`, `foundryAgent`, and `notifications` sections per `specs/002-operations-agent/contracts/config-extensions.md` schema
-
----
-
-## Phase 2: Foundational (Definition Files)
-
-**Purpose**: Create all configuration/definition files that deployment scripts consume. MUST complete before any user story implementation.
-
-**⚠️ CRITICAL**: Phases 3–5 read these files at runtime — they must exist with correct schemas first.
-
-- [ ] T003 Create anomaly rule definitions with 5 anomaly types (temperature_exceedance, excessive_downtime, oee_below_target, equipment_fault, yield_below_target), parameterized KQL query templates, default thresholds, and temperature sensor ID list (SG-SN-001, 002, 005, 011, 016, 019) in `ontologies/SaintGobain/monitoring/anomaly-rules.json` per `specs/002-operations-agent/data-model.md` AnomalyRule schema
-- [ ] T004 [P] Create Foundry Agent system prompt with Saint-Gobain manufacturing domain context (5 plants, 12 lines, 18 equipment, 20 sensors), ontology relationship model (Plant→Line→Equipment→Sensor), 5 anomaly types, and structured incident response format (Context Analysis, Equipment Hierarchy, Recommended Actions, Incident Summary, Severity Assessment) in `ontologies/SaintGobain/foundry-agent/system-prompt.md` per `specs/002-operations-agent/contracts/foundry-agent-api.md` output format
-- [ ] T005 [P] Create function-calling tool definitions for `query_ontology` (GQL query execution), `query_telemetry` (KQL query execution), and `get_equipment_context` (multi-hop ontology traversal) in `ontologies/SaintGobain/foundry-agent/tools.json` per `specs/002-operations-agent/contracts/foundry-agent-api.md` tool schemas
-- [ ] T006 [P] Create sample alert payloads covering all 5 anomaly types with realistic SG equipment/sensor IDs and threshold-breaching values in `ontologies/SaintGobain/foundry-agent/sample-alerts.json` per `specs/002-operations-agent/contracts/alert-payload.md` schema
-
-**Checkpoint**: All definition files exist with correct schemas — deployment scripts can now be built.
+- [ ] T001 Create directory structure: `agent_wrapper/`, `ontologies/SaintGobain/operations-agent/`, `ontologies/SaintGobain/foundry-agent/`
+- [ ] T002 Extend `ontologies/SaintGobain/config.json` with `operationsAgent`, `foundryAgent`, and `agentWrapper` sections per `specs/002-operations-agent/contracts/config-extensions.md`
+- [ ] T003 [P] Add `agent_wrapper/.gitignore` excluding `local.settings.json` and `__pycache__/`
 
 ---
 
-## Phase 3: User Story 1 — Configure Anomaly Detection Rules (Priority: P1) 🎯 MVP-A
+## Phase 2: Foundational (Blocking Prerequisites)
 
-**Goal**: Deploy KQL-based anomaly detection queries that evaluate telemetry tables and fire alerts when thresholds are breached.
+**Purpose**: Shared artifacts consumed by multiple user stories — MUST complete before implementation phases
 
-**Independent Test**: Run `python deploy/deploy_monitoring.py --test-run` against KQL tables with existing telemetry data. Verify anomaly query results for threshold-breaching rows (e.g., temperature >1100°C).
+**⚠️ CRITICAL**: Foundry Agent artifacts and Azure Function scaffolding are needed by both US3 (deploy) and US1/US4 (integration).
 
-### Implementation for User Story 1
+- [ ] T004 [P] Create `agent_wrapper/requirements.txt` with dependencies: `azure-functions`, `azure-ai-projects`, `azure-identity`, `requests`
+- [ ] T005 [P] Create `agent_wrapper/host.json` with Azure Functions v4 config and 60-second function timeout
+- [ ] T006 [P] Create `ontologies/SaintGobain/foundry-agent/system-prompt.md` — Saint-Gobain manufacturing domain context, ontology entity model (Plant→Line→Equipment→Sensor), relationship types, 5 anomaly types, structured output format specification per `specs/002-operations-agent/contracts/foundry-agent-api.md`
+- [ ] T007 [P] Create `ontologies/SaintGobain/foundry-agent/tools.json` — 3 function-calling tool definitions (`query_ontology`, `query_telemetry`, `get_equipment_context`) with JSON schemas per `specs/002-operations-agent/contracts/foundry-agent-api.md`
 
-- [ ] T007 [US1] Implement `deploy_monitoring.py` scaffold — load `config.json`, authenticate via `DefaultAzureCredential`, validate KQL database and tables (SensorTelemetry, EquipmentStatus, ProductionMetrics) exist in Eventhouse in `deploy/deploy_monitoring.py`
-- [ ] T008 [US1] Implement FACT_INCIDENTS Delta table creation in Lakehouse via Fabric REST API with schema from `specs/002-operations-agent/data-model.md` (IncidentId, Timestamp, AnomalyType, Severity, EquipmentId, PlantId, LineId, TriggeringValue, Threshold, AgentAnalysis, RecommendedActions, IncidentSummary, ResolutionStatus, AgentResponseTimeMs, CreatedAt) in `deploy/deploy_monitoring.py`
-- [ ] T009 [US1] Implement KQL anomaly query execution — load `anomaly-rules.json`, parameterize queries with thresholds and evaluation window, execute each against KQL database via Kusto REST API, collect anomaly results in `deploy/deploy_monitoring.py`
-- [ ] T010 [US1] Implement entity resolution — map SensorId→EquipmentId (from `ontologies/SaintGobain/data/sensors.csv`), resolve EquipmentId→LineId→PlantId via ontology GQL API, build enriched AlertPayload per `specs/002-operations-agent/contracts/alert-payload.md` in `deploy/deploy_monitoring.py`
-- [ ] T011 [US1] Add `--test-run` flag to execute one anomaly detection cycle, print results (anomalies found or "all clear"), and exit without triggering the Foundry Agent in `deploy/deploy_monitoring.py`
-- [ ] T012 [US1] Add idempotency — skip FACT_INCIDENTS creation if table exists, handle re-deployment without duplication in `deploy/deploy_monitoring.py`
-
-**Checkpoint**: `python deploy/deploy_monitoring.py --test-run` successfully evaluates all 5 anomaly types against KQL tables and prints results. FACT_INCIDENTS table exists in Lakehouse.
+**Checkpoint**: Foundational artifacts ready — user story implementation can begin
 
 ---
 
-## Phase 4: User Story 2 — Deploy Foundry Agent with Ontology Tools (Priority: P1) 🎯 MVP-B
+## Phase 3: User Story 3 — Deploy Foundry Agent + Azure Function Wrapper (Priority: P1) 🎯 MVP
 
-**Goal**: Deploy a Microsoft Foundry prompt agent with function-calling tools that can analyze anomaly alerts using ontology context.
+**Goal**: Deploy the Foundry prompt agent in Azure AI Foundry and the Azure Function Wrapper that bridges Power Automate to the agent's async conversation API. This is deployed first per the deployment order (wrapper needs agent ID; Operations Agent chain needs wrapper URL).
 
-**Independent Test**: Run `python deploy/deploy_foundry_agent.py` then `python tests/test_foundry_agent.py` — invoke agent with a sample alert and verify structured response.
+**Independent Test**: Deploy the Foundry Agent, then invoke it directly via the wrapper's HTTP endpoint with a sample AlertPayload. Verify it returns a structured response with ontology context, root cause analysis, and corrective actions.
 
-**Note**: This phase has NO dependency on Phase 3. US1 and US2 can be implemented in parallel.
+### Foundry Agent Deployment
 
-### Implementation for User Story 2
+- [ ] T008 [US3] Implement `deploy/deploy_foundry_agent.py` — create prompt agent via `azure-ai-projects` `AgentsClient`, load system prompt from `ontologies/SaintGobain/foundry-agent/system-prompt.md`, load tool definitions from `tools.json`, configure model from `config.json` → `foundryAgent.model`, save `foundryAgent.agentId` to `config.json`. Idempotent: update in place if agent exists. Use `DefaultAzureCredential`. (FR-011, FR-013)
 
-- [ ] T013 [P] [US2] Implement `deploy_foundry_agent.py` scaffold — load `config.json` for `foundryAgent.projectEndpoint`, authenticate via `DefaultAzureCredential`, instantiate `AIProjectClient` from `azure-ai-projects` in `deploy/deploy_foundry_agent.py`
-- [ ] T014 [US2] Implement agent creation — load system prompt from `ontologies/SaintGobain/foundry-agent/system-prompt.md`, load tool definitions from `ontologies/SaintGobain/foundry-agent/tools.json`, call `client.agents.create_agent()` with model from config in `deploy/deploy_foundry_agent.py`
-- [ ] T015 [US2] Implement idempotent agent management — list existing agents, update if agent with matching name exists, create only if new; handle `foundryAgent.agentId` being populated from prior run in `deploy/deploy_foundry_agent.py`
-- [ ] T016 [US2] Save created/updated agent ID to `config.json` `foundryAgent.agentId` field after successful deployment in `deploy/deploy_foundry_agent.py`
-- [ ] T017 [US2] Create `test_foundry_agent.py` — load sample alert from `sample-alerts.json`, invoke agent via SDK (create thread, post message, run, poll), validate response contains Context Analysis + Recommended Actions + Incident Summary sections in `tests/test_foundry_agent.py`
+### Azure Function Wrapper
 
-**Checkpoint**: Foundry Agent deployed in Azure AI Foundry. `python tests/test_foundry_agent.py` returns a structured incident response for a sample alert. Agent ID stored in `config.json`.
+- [ ] T009 [P] [US3] Implement `agent_wrapper/tool_handlers.py` — 3 tool handler functions per `specs/002-operations-agent/contracts/azure-function-wrapper.md`: (1) `query_ontology`: POST to Fabric GQL API with `DefaultAzureCredential` (scope `https://api.fabric.microsoft.com/.default`); (2) `query_telemetry`: POST to KQL Management API with `DefaultAzureCredential` (scope `https://kusto.kusto.windows.net/.default`); (3) `get_equipment_context`: multi-hop GQL traversal (equipment → line → plant → siblings → sensors). Each handler returns JSON; on failure returns `{"error": "..."}`. (FR-010)
+- [ ] T010 [US3] Implement `agent_wrapper/function_app.py` — HTTP-triggered Azure Function (`POST /api/invoke`). Implements the Foundry Agent invoke loop: create thread → add message (AlertPayload JSON) → create run → poll status → if `requires_action` dispatch to `tool_handlers` → submit tool outputs → poll until complete → return structured response. Timeout at 55s returns 408. Error returns 500. Success returns `{"status": "completed", "agentResponseTimeMs": N, "response": "..."}`. (FR-008, FR-009)
+- [ ] T011 [US3] Implement `deploy/deploy_agent_wrapper.py` — deploy Azure Function App via `az functionapp create` CLI (or reuse existing), deploy `agent_wrapper/` code via `az functionapp deployment source config-zip`, configure app settings (FOUNDRY_PROJECT_ENDPOINT, FOUNDRY_AGENT_ID, FABRIC_WORKSPACE_ID, FABRIC_ONTOLOGY_ID, KQL_QUERY_URI, KQL_DATABASE_NAME from `config.json`), enable managed identity, save `agentWrapper.functionUrl` to `config.json`. Idempotent: redeploy overwrites. (FR-018, FR-020)
 
----
+### Verification
 
-## Phase 5: User Story 3 — Connect Anomaly Detection to Foundry Agent (Priority: P1)
+- [ ] T012 [P] [US3] Create `tests/test_foundry_agent.py` — direct Foundry Agent invocation test via `AgentsClient` (bypasses wrapper): create thread, add sample alert message, create run, poll to completion, assert response contains structured sections (Context Analysis, Equipment Hierarchy, Root Cause, Actions)
+- [ ] T013 [US3] Create `tests/test_agent_wrapper.py` — HTTP integration test: POST sample AlertPayload to wrapper endpoint, assert 200 response with `status: "completed"` and non-empty `response` field. Test error path with invalid payload.
 
-**Goal**: Build the trigger pipeline that connects anomaly detection (US1) to the Foundry Agent (US2) for end-to-end automated incident response.
-
-**Independent Test**: Ingest anomalous telemetry (Temperature=1200°C) into KQL, run `python tests/test_e2e_pipeline.py`, verify full chain: detection → trigger → agent analysis → FACT_INCIDENTS row.
-
-**⚠️ Depends on**: Phase 3 (US1) and Phase 4 (US2) must both be complete.
-
-### Implementation for User Story 3
-
-- [ ] T018 [P] [US3] Implement `query_ontology` tool handler — execute GQL queries against Fabric Ontology API (`POST /workspaces/{wsId}/graphqlapis/{ontologyId}/graphql`), return JSON result to agent in `deploy/deploy_trigger.py`
-- [ ] T019 [P] [US3] Implement `query_telemetry` tool handler — execute KQL queries against Kusto query endpoint (`POST {queryServiceUri}/v1/rest/query`), return JSON table result to agent in `deploy/deploy_trigger.py`
-- [ ] T020 [US3] Implement `get_equipment_context` tool handler — execute multi-hop GQL traversal (Equipment→Line→Plant + sensors + siblings), return structured context JSON in `deploy/deploy_trigger.py`
-- [ ] T021 [US3] Implement `monitor_and_trigger` core loop — run anomaly queries (reuse `deploy_monitoring.py` logic), build AlertPayload for each anomaly, create agent thread via `AIProjectClient`, post alert message, enter function-calling loop (poll run status, execute requested tool calls, submit results back), collect final agent response in `deploy/deploy_trigger.py`
-- [ ] T022 [US3] Implement incident report parsing — extract Context Analysis, Recommended Actions (as JSON array), Incident Summary from agent markdown response; handle unparseable responses with fallback values in `deploy/deploy_trigger.py`
-- [ ] T023 [US3] Implement FACT_INCIDENTS writer — construct Delta table row from parsed incident report + AlertPayload metadata (IncidentId=UUID, ResolutionStatus="open", AgentResponseTimeMs=measured latency), write to Lakehouse via Fabric REST API in `deploy/deploy_trigger.py`
-- [ ] T024 [US3] Implement retry and overflow logic — 3 retries with exponential backoff (1s, 2s, 4s) for agent invocation failures; cap at 10 anomalies per run with overflow logging; 60s agent timeout in `deploy/deploy_trigger.py`
-- [ ] T025 [US3] Implement Fabric Notebook + Data Pipeline deployment — create Notebook item with embedded `monitor_and_trigger` code via Fabric REST API, create Data Pipeline with Notebook activity on configurable schedule (`monitoring.scheduleMinutes`), save `pipelineId` and `notebookId` to `config.json` in `deploy/deploy_trigger.py`
-- [ ] T026 [US3] Create `Deploy-OperationsAgent.ps1` — PowerShell orchestration wrapper that runs `deploy_foundry_agent.py`, `deploy_monitoring.py`, `deploy_trigger.py` in sequence with error handling, accepts `-OntologyPath` parameter, follows patterns from existing `deploy/Deploy-Infrastructure.ps1` in `deploy/Deploy-OperationsAgent.ps1`
-- [ ] T027 [US3] Create `test_e2e_pipeline.py` — ingest anomalous telemetry (Temperature=1200°C for SG-SN-001) into KQL, execute `monitor_and_trigger` once, verify: anomaly detected, agent invoked, response parsed, FACT_INCIDENTS row created with correct EquipmentId/PlantId/Severity in `tests/test_e2e_pipeline.py`
-
-**Checkpoint**: Full pipeline works end-to-end. `python tests/test_e2e_pipeline.py` passes. `Deploy-OperationsAgent.ps1 -OntologyPath "ontologies/SaintGobain"` deploys everything in one command.
+**Checkpoint**: Foundry Agent deployed, wrapper functional — can invoke the intelligence layer independently via HTTP
 
 ---
 
-## Phase 6: User Story 4 — Configure Alert Thresholds (Priority: P2)
+## Phase 4: User Story 1 — Deploy Fabric Operations Agent (Priority: P1)
 
-**Goal**: Make anomaly detection thresholds configurable via `config.json` with validation and sensible defaults.
+**Goal**: Deploy a Fabric Operations Agent RTI item that monitors KQL telemetry and triggers a Power Automate action when anomalies are detected.
 
-**Independent Test**: Modify `temperature_max` to `1050` in config.json, re-run `python deploy/deploy_monitoring.py --test-run`, verify the lower threshold is applied (more anomalies detected).
+**Independent Test**: Deploy the Operations Agent via REST API, verify it appears in the workspace with correct `Configurations.json` (goals, instructions, KQL data source, PowerAutomateAction).
 
-- [ ] T028 [US4] Implement threshold validation in `deploy_monitoring.py` — `temperature_max` > 0, `oee_min` and `yield_min` between 0.0–1.0, `downtime_max_minutes` > 0, `fault_statuses` non-empty list; fail with descriptive error on invalid values in `deploy/deploy_monitoring.py`
-- [ ] T029 [US4] Implement threshold merging — read `config.json` `monitoring.thresholds`, override `anomaly-rules.json` `defaultThreshold` values where configured, fall back to defaults when `monitoring.thresholds` section is absent in `deploy/deploy_monitoring.py`
-- [ ] T030 [US4] Add descriptive error messages showing expected ranges and current invalid value for each threshold validation failure in `deploy/deploy_monitoring.py`
+- [ ] T014 [US1] Implement `deploy/deploy_operations_agent.py` — generate `Configurations.json` with manufacturing goals (5 goals), monitoring instructions (5 anomaly types with default thresholds referencing KQL table schemas: SensorTelemetry, EquipmentStatus, ProductionMetrics), `dataSources` pointing to KQL database ID from `config.json`, `PowerAutomateAction` with parameters (EquipmentId, AnomalyType, Value, Threshold, Severity), `shouldRun` from config, optional `recipient`. Create item via `POST /workspaces/{wsId}/items` with `type: OperationsAgent`. Idempotent: find existing by displayName → `updateDefinition`. Save `operationsAgent.id` to `config.json`. Use `DefaultAzureCredential`. (FR-001, FR-002, FR-003, FR-004, FR-016, FR-018, FR-020)
+- [ ] T015 [P] [US1] Write generated `Configurations.json` to `ontologies/SaintGobain/operations-agent/Configurations.json` at deploy time for reference and version control per `specs/002-operations-agent/contracts/operations-agent-def.md`
+- [ ] T016 [US1] Create `tests/test_operations_agent.py` — verify Operations Agent item exists in workspace via `GET /workspaces/{wsId}/items?type=OperationsAgent`, assert displayName matches, assert definition contains expected goals count, KQL database data source, and PowerAutomateAction. (FR-019)
 
-**Checkpoint**: Thresholds from `config.json` override defaults. Invalid values produce clear errors. Missing thresholds section uses sensible defaults.
-
----
-
-## Phase 7: User Story 5 — Foundry Agent Notifications (Priority: P3)
-
-**Goal**: Send Teams/email notifications for high-severity incidents processed by the Foundry Agent.
-
-**Independent Test**: Set `notifications.enabled=true` and `teamsWebhookUrl` to a test webhook, trigger a high-severity anomaly, verify webhook receives POST.
-
-- [ ] T031 [US5] Implement Teams webhook notification sender — POST incident summary + severity + equipment context to configured `notifications.teamsWebhookUrl` for incidents meeting `minSeverity` threshold in `deploy/deploy_trigger.py`
-- [ ] T032 [US5] Implement notification gating — skip if `notifications.enabled=false` or no channels configured; only send for severity ≥ `notifications.minSeverity` (high, critical) in `deploy/deploy_trigger.py`
-- [ ] T033 [US5] Implement notification failure isolation — catch and log notification delivery errors without blocking the incident persistence pipeline in `deploy/deploy_trigger.py`
-
-**Checkpoint**: High-severity anomalies send Teams notifications. Low-severity anomalies do not. Notification failures are logged but don't break the pipeline.
+**Checkpoint**: Operations Agent deployed and monitoring KQL data. Ready for Power Automate connection.
 
 ---
 
-## Phase 8: User Story 6 — Incident Report Persistence (Priority: P3)
+## Phase 5: User Story 2 — Configure Power Automate Custom Action (Priority: P1, Manual Setup)
 
-**Goal**: Ensure incident reports are correctly persisted with full metadata and are queryable for audit trail.
+**Goal**: Power Automate flow bridges Operations Agent triggers to the Azure Function Wrapper. This is a one-time manual setup documented in the quickstart.
 
-**Independent Test**: Trigger multiple anomaly types, query FACT_INCIDENTS table, verify all reports exist with correct schema and are filterable.
+**Independent Test**: Trigger the flow manually with sample parameters, verify it calls the wrapper URL and returns a response.
 
-**Note**: Core persistence is implemented in Phase 5 (T023). This phase adds validation and queryability verification.
+- [ ] T017 [US2] Verify `specs/002-operations-agent/quickstart.md` Step 5 documents: (a) how to copy the Operations Agent connection string from Fabric portal, (b) creating an Automated cloud flow with the Fabric Activator trigger, (c) pasting the connection string, (d) adding the HTTP POST action to the wrapper URL with AlertPayload JSON body including `utcNow()` timestamp, (e) optional follow-up actions (Teams post, incident log). (FR-005, FR-006, FR-007)
+- [ ] T018 [US2] Ensure `deploy/deploy_operations_agent.py` prints the connection string retrieval instructions and wrapper URL after successful deployment to guide the manual Power Automate setup
 
-- [ ] T034 [US6] Add schema validation assertions to `test_e2e_pipeline.py` — verify FACT_INCIDENTS row contains all columns from `specs/002-operations-agent/data-model.md` IncidentReport schema with correct types and non-null required fields in `tests/test_e2e_pipeline.py`
-- [ ] T035 [US6] Add query assertions to `test_e2e_pipeline.py` — verify incidents are filterable by Severity, AnomalyType, PlantId, and Timestamp range via KQL or Lakehouse SQL in `tests/test_e2e_pipeline.py`
+**Checkpoint**: Power Automate flow configured — full chain from Operations Agent → wrapper → Foundry Agent is wired.
 
-**Checkpoint**: FACT_INCIDENTS table contains well-formed incident rows with all required fields. Reports are queryable by severity, type, plant, and time range.
+---
+
+## Phase 6: User Story 4 — End-to-End Pipeline Validation (Priority: P1)
+
+**Goal**: Validate the complete chain: anomalous telemetry → Operations Agent detection → Power Automate → Azure Function Wrapper → Foundry Agent analysis → structured response.
+
+**Independent Test**: Ingest a SensorTelemetry row with Temperature=1200°C, verify the full chain fires and the Foundry Agent produces a response with ontology context.
+
+- [ ] T019 [US4] Implement `deploy/Deploy-OperationsAgent.ps1` — PowerShell orchestrator that calls `deploy/deploy_foundry_agent.py`, then `deploy/deploy_agent_wrapper.py`, then `deploy/deploy_operations_agent.py` in deployment order. Accept `-OntologyPath` parameter. Print summary with component URLs and next-step instructions for manual Power Automate setup. (FR-018)
+- [ ] T020 [US4] Create `tests/test_e2e_pipeline.py` — inject anomalous telemetry (Temperature=1200°C for SG-SN-005) into KQL via the existing ingestion pattern, then: (1) call wrapper directly with the expected AlertPayload to verify Foundry Agent response, (2) verify response contains equipment hierarchy resolution for SG-EQ-003 (Coating Robot C1 → Coating Line A → Isover Chemille), root cause analysis, and corrective actions. Assert end-to-end wrapper response < 60 seconds.
+
+**Checkpoint**: Full pipeline validated. Demo-ready (pending PA manual setup).
+
+---
+
+## Phase 7: User Story 5 — Configure Alert Thresholds & Agent Goals (Priority: P2)
+
+**Goal**: Make thresholds configurable via `config.json` so different plants or domains can reuse the Operations Agent pattern without code changes.
+
+**Independent Test**: Set custom thresholds in `config.json`, redeploy, verify `Configurations.json` instructions reflect the new thresholds.
+
+- [ ] T021 [US5] Extend `deploy/deploy_operations_agent.py` to read thresholds from `config.json` → `operationsAgent.thresholds` (temperature_max, downtime_max_minutes, oee_min, yield_min, fault_statuses). Apply sensible defaults when the section or individual keys are missing: temperature_max=1100, downtime_max_minutes=150, oee_min=0.75, yield_min=0.85, fault_statuses=["Fault","Maintenance"]. (FR-014)
+- [ ] T022 [US5] Add config validation in `deploy/deploy_operations_agent.py` — temperature_max > 0, oee_min between 0.0–1.0, yield_min between 0.0–1.0, downtime_max_minutes > 0. Fail with descriptive error on invalid values. Also validate `kqlDatabase.id` exists. (FR-014, contracts/config-extensions.md validation rules)
+- [ ] T023 [US5] Parameterize the `instructions` string template in `deploy/deploy_operations_agent.py` to interpolate configured threshold values into the monitoring instructions (e.g., "Alert when Value > {temperature_max} for temperature sensors")
+
+**Checkpoint**: Thresholds are configurable. Redeployment with new values updates the agent's behavior.
+
+---
+
+## Phase 8: User Story 6 — Foundry Agent Multi-System Actions (Priority: P3)
+
+**Goal**: Extend the Foundry Agent to log incidents, generate work orders, and send Teams adaptive cards — enabling fully automated incident response.
+
+**Independent Test**: Invoke the wrapper with a critical alert, verify an incident record is written to `FACT_INCIDENTS` and the response includes a work order payload.
+
+- [ ] T024 [P] [US6] Add incident logging in `agent_wrapper/function_app.py` — after receiving the Foundry Agent's completed response, write a row to the Lakehouse `FACT_INCIDENTS` Delta table via the Fabric Lakehouse API (IncidentId, Timestamp, AnomalyType, Severity, EquipmentId, PlantId, LineId, TriggeringValue, ThresholdValue, AgentAnalysis, RecommendedActions, IncidentSummary) per `specs/002-operations-agent/data-model.md`. (FR-012)
+- [ ] T025 [P] [US6] Extend `ontologies/SaintGobain/foundry-agent/system-prompt.md` — add instructions for generating work order payloads (equipment ID, line, plant, maintenance type, priority, estimated duration, description from root cause) and structured incident reports suitable for persistence
+- [ ] T026 [US6] Add Teams adaptive card formatting capability — when Severity is "critical", the wrapper or PA flow formats the Foundry Agent's incident summary as a Teams adaptive card JSON payload per acceptance scenario US6-3
+
+**Checkpoint**: Full multi-system incident response — detection, analysis, logging, notification, work order recommendation.
 
 ---
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-**Purpose**: Operational readiness, documentation verification, and success criteria validation.
+**Purpose**: Documentation, cleanup, and validation across all components
 
-- [ ] T036 [P] Add structured logging to all deploy scripts — timestamp, operation name, resource ID, success/failure status for each API call in `deploy/deploy_foundry_agent.py`, `deploy/deploy_monitoring.py`, `deploy/deploy_trigger.py`
-- [ ] T037 [P] Create `test_monitoring.py` — validate all 5 KQL anomaly queries return expected results with known telemetry data (no false positives on normal data, correct detection on threshold-breaching data) in `tests/test_monitoring.py`
-- [ ] T038 Validate `specs/002-operations-agent/quickstart.md` — verify all commands, script names, parameter names, and step order match actual implementation
-- [ ] T039 Run full deployment via `Deploy-OperationsAgent.ps1 -OntologyPath "ontologies/SaintGobain"` and verify success criteria SC-001 through SC-007
-- [ ] T040 Verify idempotency — re-run `Deploy-OperationsAgent.ps1` on a fully deployed environment and confirm zero errors, no duplicate resources (SC-005)
+- [ ] T027 [P] Update `README.md` with 002-operations-agent deployment instructions and architecture diagram reference
+- [ ] T028 [P] Verify all deploy scripts follow existing patterns: `--ontology-path` argument, `DefaultAzureCredential`, config load/save, idempotent create-or-update
+- [ ] T029 Run `specs/002-operations-agent/quickstart.md` end-to-end validation — execute Steps 1–8 on a fresh environment to confirm documentation accuracy
 
 ---
 
@@ -163,129 +148,118 @@
 ### Phase Dependencies
 
 ```
-Phase 1: Setup ──────────► Phase 2: Foundational
-                                │
-                    ┌───────────┴───────────┐
-                    ▼                       ▼
-          Phase 3: US1 (P1)      Phase 4: US2 (P1)   ← PARALLEL
-          Anomaly Detection      Foundry Agent
-                    │                       │
-                    └───────────┬───────────┘
-                                ▼
-                      Phase 5: US3 (P1)
-                      Integration Pipeline
-                                │
-                    ┌───────────┼───────────┐
-                    ▼           ▼           ▼
-          Phase 6: US4   Phase 7: US5  Phase 8: US6   ← PARALLEL
-          Thresholds     Notifications  Persistence
-                    │           │           │
-                    └───────────┼───────────┘
-                                ▼
-                      Phase 9: Polish
+Phase 1 (Setup) ──► Phase 2 (Foundational) ──┬──► Phase 3 (US3: Foundry + Wrapper)
+                                               │          │
+                                               │          ▼
+                                               │   Phase 4 (US1: Operations Agent)
+                                               │          │
+                                               │          ▼
+                                               │   Phase 5 (US2: Power Automate — manual)
+                                               │          │
+                                               │          ▼
+                                               │   Phase 6 (US4: E2E Validation)
+                                               │
+                                               ├──► Phase 7 (US5: Thresholds) — can start after Phase 4
+                                               │
+                                               └──► Phase 8 (US6: Multi-System Actions) — can start after Phase 3
+                                               
+Phase 9 (Polish) ──► after all desired phases complete
 ```
 
-- **Setup (Phase 1)**: No dependencies — start immediately
-- **Foundational (Phase 2)**: Depends on Setup — creates definition files consumed by all scripts
-- **US1 + US2 (Phases 3–4)**: Both depend on Phase 2; **independent of each other — can run in parallel**
-- **US3 (Phase 5)**: Depends on BOTH US1 and US2 (integration layer)
-- **US4, US5, US6 (Phases 6–8)**: All depend on US3; independent of each other — can run in parallel
-- **Polish (Phase 9)**: Depends on all desired user stories being complete
+### Deployment Order (Within Phases 3–5)
+
+1. **Foundry Agent** (T008) → must exist before wrapper deployment
+2. **Azure Function Wrapper** (T009–T011) → must exist before PA can call it
+3. **Operations Agent** (T014) → can be created independently, but PA setup needs wrapper URL
+4. **Power Automate** (T017–T018) → manual, needs both Operations Agent connection string and wrapper URL
 
 ### User Story Dependencies
 
-- **US1 (P1)**: After Foundational only — no dependency on other stories
-- **US2 (P1)**: After Foundational only — no dependency on other stories
-- **US3 (P1)**: Depends on US1 + US2 (bridges detection to agent)
-- **US4 (P2)**: Enhances US1 — adds validation/merging to `deploy_monitoring.py`
-- **US5 (P3)**: Enhances US3 — adds notification to `deploy_trigger.py`
-- **US6 (P3)**: Validates US3 — adds persistence assertions to `test_e2e_pipeline.py`
-
-### Within Each User Story
-
-- Definition files before deployment scripts
-- Core logic before idempotency/error handling
-- Implementation before tests
-- Deploy scripts before orchestration wrapper
+- **US3 (Foundry + Wrapper)**: Can start after Phase 2 — **no dependencies on other stories**
+- **US1 (Operations Agent)**: Can start after Phase 2 — independent, but deploy order suggests after US3
+- **US2 (Power Automate)**: Depends on US1 (connection string) and US3 (wrapper URL)
+- **US4 (E2E Validation)**: Depends on US1, US2, US3 all deployed
+- **US5 (Thresholds)**: Depends on US1 (extends deploy script) — can proceed independently of US3
+- **US6 (Multi-System Actions)**: Depends on US3 (extends wrapper and prompt)
 
 ### Parallel Opportunities
 
-- T004, T005, T006 can run in parallel (Phase 2 — different files)
-- **Phase 3 (US1) and Phase 4 (US2) can run entirely in parallel** (different deploy scripts, no shared code)
-- T018 and T019 can run in parallel (Phase 5 — independent tool handlers)
-- T031, T032, T033 are sequential within US5 but **Phases 6–8 can run in parallel** across user stories
-- T036 and T037 can run in parallel (Phase 9 — different files)
+- **Phase 2**: All 4 tasks (T004–T007) run in parallel — different files, no dependencies
+- **Phase 3**: T009 (tool_handlers.py) in parallel with T008 (deploy_foundry_agent.py); T012 in parallel with T013
+- **Phase 4**: T015 in parallel with T014/T016
+- **Phase 7**: T021 and T022 can proceed in parallel (different concerns in same file — apply sequentially)
+- **Phase 8**: T024 and T025 in parallel (different files)
+- **Phase 9**: T027 and T028 in parallel
 
 ---
 
-## Parallel Examples
-
-### Phases 3 + 4 in Parallel (US1 + US2)
+## Parallel Example: Phase 3 (US3)
 
 ```bash
-# Developer A: Anomaly Detection (Phase 3)
-# T007 → T008 → T009 → T010 → T011 → T012
-python deploy/deploy_monitoring.py --test-run  # validate
+# Batch 1 — Agent deploy & tool handlers (parallel, different files):
+Task T008: "Implement deploy/deploy_foundry_agent.py"
+Task T009: "Implement agent_wrapper/tool_handlers.py"
 
-# Developer B: Foundry Agent (Phase 4) — same time
-# T013 → T014 → T015 → T016 → T017
-python tests/test_foundry_agent.py  # validate
-```
+# Batch 2 — Wrapper app (depends on T009 for imports):
+Task T010: "Implement agent_wrapper/function_app.py"
 
-### Phase 2 Parallel Tasks
+# Batch 3 — Wrapper deploy (depends on T008 agent ID + T010 code):
+Task T011: "Implement deploy/deploy_agent_wrapper.py"
 
-```bash
-# All at once (different files):
-# T004: foundry-agent/system-prompt.md
-# T005: foundry-agent/tools.json
-# T006: foundry-agent/sample-alerts.json
+# Batch 4 — Tests (parallel, different files):
+Task T012: "Create tests/test_foundry_agent.py"
+Task T013: "Create tests/test_agent_wrapper.py"
 ```
 
 ---
 
 ## Implementation Strategy
 
-### MVP First (US1 + US2 + US3)
+### MVP First (Phase 1 → Phase 2 → Phase 3 → Phase 4)
 
-1. Complete Phase 1: Setup (config extension)
-2. Complete Phase 2: Foundational (definition files)
-3. Complete Phase 3: US1 — Anomaly Detection ← can parallel with Phase 4
-4. Complete Phase 4: US2 — Foundry Agent ← can parallel with Phase 3
-5. Complete Phase 5: US3 — Integration Pipeline
-6. **STOP and VALIDATE**: Run `Deploy-OperationsAgent.ps1`, then `test_e2e_pipeline.py`
-7. Deploy/demo: Full detection → agent → response pipeline working
+1. Complete Phase 1: Setup — config extensions, folder structure
+2. Complete Phase 2: Foundational — shared artifacts (system prompt, tools, host.json)
+3. Complete Phase 3: US3 — Foundry Agent + Azure Function Wrapper deployed and testable
+4. Complete Phase 4: US1 — Operations Agent deployed with default thresholds
+5. **STOP and VALIDATE**: Test wrapper directly with `curl` / `test_agent_wrapper.py`
+6. Manual: Wire Power Automate (Phase 5 / US2)
+7. Validate E2E (Phase 6 / US4)
 
 ### Incremental Delivery
 
-1. Setup + Foundational → Definition files ready
-2. Add US1 → Test anomaly detection independently with `--test-run` → Anomalies detected ✓
-3. Add US2 → Test agent independently with `test_foundry_agent.py` → Agent responds ✓
-4. Add US3 → Test E2E pipeline → Full automation working ✓ **(MVP complete!)**
-5. Add US4 → Configurable thresholds → Environment flexibility ✓
-6. Add US5 → Teams notifications → Operations escalation ✓
-7. Add US6 → Persistence validation → Audit trail verified ✓
-
-### Key Files by User Story
-
-| User Story | Primary File | Supporting Files |
-|------------|-------------|-----------------|
-| US1 | `deploy/deploy_monitoring.py` | `monitoring/anomaly-rules.json`, `data/sensors.csv` |
-| US2 | `deploy/deploy_foundry_agent.py` | `foundry-agent/system-prompt.md`, `tools.json` |
-| US3 | `deploy/deploy_trigger.py` | `deploy/Deploy-OperationsAgent.ps1` |
-| US4 | `deploy/deploy_monitoring.py` (additions) | `config.json` |
-| US5 | `deploy/deploy_trigger.py` (additions) | `config.json` |
-| US6 | `tests/test_e2e_pipeline.py` (additions) | — |
+1. Setup + Foundational → skeleton ready
+2. US3 (Foundry + Wrapper) → intelligence layer testable independently → **Demo: "Foundry Agent analyzes an alert"**
+3. US1 (Operations Agent) → monitoring active → **Demo: "Agent detects anomaly in KQL"**
+4. US2 (Power Automate) → chain wired → **Demo: "Full pipeline from anomaly to analysis"**
+5. US4 (E2E) → validated → **Demo: "End-to-end with telemetry injection"**
+6. US5 (Thresholds) → configurable → **Reuse: "Different plant, different thresholds"**
+7. US6 (Actions) → full automation → **Demo: "Incident logged, work order created"**
 
 ---
 
+## Summary
+
+| Metric | Count |
+|--------|-------|
+| **Total tasks** | 29 |
+| **Setup** | 3 (T001–T003) |
+| **Foundational** | 4 (T004–T007) |
+| **US3 (Foundry + Wrapper, P1)** | 6 (T008–T013) |
+| **US1 (Operations Agent, P1)** | 3 (T014–T016) |
+| **US2 (Power Automate, P1)** | 2 (T017–T018) |
+| **US4 (E2E Validation, P1)** | 2 (T019–T020) |
+| **US5 (Thresholds, P2)** | 3 (T021–T023) |
+| **US6 (Multi-System Actions, P3)** | 3 (T024–T026) |
+| **Polish** | 3 (T027–T029) |
+| **Parallel opportunities** | 12 tasks marked [P] |
+| **Suggested MVP scope** | Phase 1 + 2 + 3 + 4 (16 tasks) |
+
 ## Notes
 
-- [P] tasks = different files, no dependencies
+- [P] tasks = different files, no dependencies on incomplete tasks
 - [Story] label maps task to specific user story for traceability
-- Existing `config.json` is EXTENDED only — existing keys (workspace, lakehouse, eventhouse, etc.) are NOT modified (FR-017)
-- All scripts follow existing patterns: Python for API calls, PowerShell for orchestration, `DefaultAzureCredential` for auth (FR-016)
-- All scripts are idempotent — safe to re-run (FR-018)
-- KQL queries use actual column names (Value, Status, RunHours, OEE, DefectRate), NOT ontology property names — see research.md Decision 4
-- Temperature sensor IDs derived from `sensors.csv` SensorType="Temperature": SG-SN-001, 002, 005, 011, 016, 019 — see research.md Decision 6
+- Power Automate (US2) is a **documented manual step** — no deploy script
+- Deployment order: Foundry Agent → Wrapper → Operations Agent → PA (manual)
+- All deploy scripts use `DefaultAzureCredential` and `--ontology-path` argument
 - Commit after each task or logical group
-- Stop at any checkpoint to validate story independently
+- Stop at any checkpoint to validate the story independently
