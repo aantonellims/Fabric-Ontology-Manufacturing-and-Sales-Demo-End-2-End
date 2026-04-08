@@ -121,9 +121,12 @@ As a manufacturing operations engineer, I can deploy a Microsoft Foundry Agent t
 6. **Given** the agent is deployed, **Then** its system prompt includes:
    - Saint-Gobain manufacturing domain context (glass production, 5 plants, product types)
    - The ontology entity model (Plant→Line→Equipment→Sensor) and relationship types
-   - Instructions to always query the ontology before recommending actions
-   - Output format specification (structured JSON with sections for context, root_cause, actions, incident)
+   - Instructions to always query the ontology AND search the knowledge base before recommending actions
+   - Output format specification (structured JSON with sections for context, root_cause, actions, incident, kb_references)
 7. **Given** the agent is deployed, **Then** it has function-calling tools for: `query_ontology` (GQL entity/relationship queries), `query_telemetry` (KQL time-series queries against the Eventhouse), `get_equipment_context` (combined multi-hop resolution: equipment → line → plant → sibling equipment → sensors).
+8. **Given** the agent is deployed, **Then** it has a knowledge index (file search) containing 8 KB articles covering: float bath temperature exceedance (KB-001), equipment fault cascades (KB-002), OEE degradation (KB-003), cupola furnace/fiberizing (KB-004), automotive glass bending/tempering (KB-005), coating sputter/CVD (KB-006), mortar mixer/bagging (KB-007), and laminating autoclave/PVB (KB-008).
+9. **Given** the agent receives a temperature exceedance alert for SG-EQ-001, **When** it generates corrective actions, **Then** it cites KB-001 and includes specific procedures from that article (e.g., "reduce heater power by 15–20%", "check SG-SN-008 Heater Power").
+10. **Given** the agent receives an alert for equipment not covered by a specific KB article, **Then** it falls back to the general fault cascade procedures (KB-002) and OEE analysis (KB-003).
 8. **Given** the agent already exists, **When** I re-run deployment, **Then** it updates without duplication (idempotent).
 9. **Given** the agent is deployed, **Then** the Foundry project endpoint and agent name are saved to `config.json` under `foundryAgent`.
 
@@ -218,6 +221,7 @@ As a plant manager, I want the Foundry Agent to not just analyze alerts but also
 - **FR-011**: System MUST deploy a Microsoft Foundry prompt agent in Azure AI Foundry with a system prompt containing Saint-Gobain manufacturing domain context and the ontology relationship model.
 - **FR-012**: The Foundry Agent MUST return a structured JSON response containing: context analysis, root cause hypothesis, corrective actions (immediate/short-term/long-term), and an incident summary.
 - **FR-013**: The Foundry Agent MUST query the existing ontology (deployed in 001) via its function-calling tools to resolve equipment relationships — parent line, parent plant, sibling equipment, and associated sensors.
+- **FR-013b**: The Foundry Agent MUST be provisioned with a **knowledge index** (file search / grounded retrieval) containing equipment-specific resolution documentation (KB articles). When analyzing an alert, the agent MUST search this knowledge base for applicable resolution procedures matching the anomaly type and affected equipment, and cite specific KB article IDs in its response.
 
 #### Configuration
 
