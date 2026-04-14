@@ -1,0 +1,25 @@
+{
+  "id": "a1000007-0000-0000-0000-000000000001",
+  "entityTypeId": "101000000000001",
+  "dataBindingConfiguration": {
+    "dataBindingType": "NonTimeSeries",
+    "propertyBindings": [
+      { "sourceColumnName": "CustomerId", "targetPropertyId": "201000000000001" },
+      { "sourceColumnName": "Name", "targetPropertyId": "201000000000002" },
+      { "sourceColumnName": "Region", "targetPropertyId": "201000000000003" },
+      { "sourceColumnName": "Country", "targetPropertyId": "201000000000004" },
+      { "sourceColumnName": "Segment", "targetPropertyId": "201000000000005" },
+      { "sourceColumnName": "AnnualRevenue", "targetPropertyId": "201000000000006" },
+      { "sourceColumnName": "PriorityTier", "targetPropertyId": "201000000000007" },
+      { "sourceColumnName": "ContactEmail", "targetPropertyId": "201000000000008" },
+      { "sourceColumnName": "ContactPhone", "targetPropertyId": "201000000000009" }
+    ],
+    "sourceTableProperties": {
+      "sourceType": "LakehouseTable",
+      "workspaceId": "__WORKSPACE_ID__",
+      "itemId": "__LAKEHOUSE_ID__",
+      "sourceTableName": "DIM_CUSTOMER",
+      "sourceSchema": "dbo"
+    }
+  }
+}

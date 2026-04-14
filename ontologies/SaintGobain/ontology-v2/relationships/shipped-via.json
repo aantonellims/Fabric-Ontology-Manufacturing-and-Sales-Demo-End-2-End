@@ -1,0 +1,12 @@
+{
+  "namespace": "usertypes",
+  "id": "301000000000004",
+  "name": "Shipped_Via",
+  "namespaceType": "Custom",
+  "source": {
+    "entityTypeId": "101000000000002"
+  },
+  "target": {
+    "entityTypeId": "101000000000004"
+  }
+}

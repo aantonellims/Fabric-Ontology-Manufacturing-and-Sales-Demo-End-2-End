@@ -71,9 +71,11 @@ def invoke_foundry_agent(
     body = {
         "input": input_text,
         "agent_reference": {
-            "name": agent_name
+            "name": agent_name,
+            "type": "agent_reference"
         },
-        "tool_choice": "auto"
+        "tool_choice": "auto",
+        "store": True
     }
     
     headers = {
@@ -137,7 +139,7 @@ def test_foundry_agent():
     try:
         credential = DefaultAzureCredential()
         # Use ML scope for Foundry
-        token = credential.get_token("https://ml.azure.com/.default").token
+        token = credential.get_token("https://ai.azure.com/.default").token
         print("      ✓ Token acquired")
         results.append(("Authentication", True))
     except Exception as e:

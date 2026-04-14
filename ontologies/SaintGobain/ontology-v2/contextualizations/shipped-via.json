@@ -1,0 +1,23 @@
+{
+  "id": "c1000007-0000-0000-0000-000000000004",
+  "relationshipTypeId": "301000000000004",
+  "dataBindingTable": {
+    "workspaceId": "__WORKSPACE_ID__",
+    "itemId": "__LAKEHOUSE_ID__",
+    "sourceTableName": "FACT_SHIPMENT",
+    "sourceSchema": "dbo",
+    "sourceType": "LakehouseTable"
+  },
+  "sourceKeyRefBindings": [
+    {
+      "sourceColumnName": "OrderId",
+      "targetPropertyId": "201000000000010"
+    }
+  ],
+  "targetKeyRefBindings": [
+    {
+      "sourceColumnName": "ShipmentId",
+      "targetPropertyId": "201000000000030"
+    }
+  ]
+}

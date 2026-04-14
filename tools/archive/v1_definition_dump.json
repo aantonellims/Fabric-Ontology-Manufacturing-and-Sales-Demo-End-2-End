@@ -1,0 +1,1166 @@
+[
+  {
+    "path": "definition.json",
+    "payload": {}
+  },
+  {
+    "path": "EntityTypes/296482030633/definition.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/entityType/1.0.0/schema.json",
+      "id": "296482030633",
+      "namespace": "usertypes",
+      "baseEntityTypeId": null,
+      "name": "Plant",
+      "entityIdParts": [
+        "296482030633001"
+      ],
+      "displayNamePropertyId": "296482030633002",
+      "namespaceType": "Custom",
+      "visibility": "Visible",
+      "properties": [
+        {
+          "id": "296482030633001",
+          "name": "PlantId",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "296482030633002",
+          "name": "Name",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "296482030633003",
+          "name": "Location",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "296482030633004",
+          "name": "Country",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "296482030633005",
+          "name": "Division",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "296482030633006",
+          "name": "Capacity",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "BigInt"
+        },
+        {
+          "id": "296482030633007",
+          "name": "Status",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "296482030633008",
+          "name": "Latitude",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "Double"
+        },
+        {
+          "id": "296482030633009",
+          "name": "Longitude",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "Double"
+        }
+      ],
+      "timeseriesProperties": []
+    }
+  },
+  {
+    "path": "EntityTypes/296482030633/DataBindings/e575e780-3c97-4d5d-8ff8-ec74552fe666.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/dataBinding/1.0.0/schema.json",
+      "id": "e575e780-3c97-4d5d-8ff8-ec74552fe666",
+      "dataBindingConfiguration": {
+        "dataBindingType": "NonTimeSeries",
+        "propertyBindings": [
+          {
+            "sourceColumnName": "PlantId",
+            "targetPropertyId": "296482030633001"
+          },
+          {
+            "sourceColumnName": "Name",
+            "targetPropertyId": "296482030633002"
+          },
+          {
+            "sourceColumnName": "Location",
+            "targetPropertyId": "296482030633003"
+          },
+          {
+            "sourceColumnName": "Country",
+            "targetPropertyId": "296482030633004"
+          },
+          {
+            "sourceColumnName": "Division",
+            "targetPropertyId": "296482030633005"
+          },
+          {
+            "sourceColumnName": "Capacity",
+            "targetPropertyId": "296482030633006"
+          },
+          {
+            "sourceColumnName": "Status",
+            "targetPropertyId": "296482030633007"
+          },
+          {
+            "sourceColumnName": "Latitude",
+            "targetPropertyId": "296482030633008"
+          },
+          {
+            "sourceColumnName": "Longitude",
+            "targetPropertyId": "296482030633009"
+          }
+        ],
+        "sourceTableProperties": {
+          "sourceType": "LakehouseTable",
+          "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+          "itemId": "bf867648-3337-4ef4-8410-edb6da85648f",
+          "sourceTableName": "DIM_PLANT",
+          "sourceSchema": null
+        }
+      }
+    }
+  },
+  {
+    "path": "EntityTypes/227205227397/definition.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/entityType/1.0.0/schema.json",
+      "id": "227205227397",
+      "namespace": "usertypes",
+      "baseEntityTypeId": null,
+      "name": "ProductionLine",
+      "entityIdParts": [
+        "227205227397001"
+      ],
+      "displayNamePropertyId": "227205227397002",
+      "namespaceType": "Custom",
+      "visibility": "Visible",
+      "properties": [
+        {
+          "id": "227205227397001",
+          "name": "LineId",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "227205227397002",
+          "name": "Name",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "227205227397003",
+          "name": "PlantId",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "227205227397004",
+          "name": "LineType",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "227205227397005",
+          "name": "Capacity",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "BigInt"
+        },
+        {
+          "id": "227205227397006",
+          "name": "Status",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        }
+      ],
+      "timeseriesProperties": [
+        {
+          "id": "227205227397101",
+          "name": "Efficiency",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "Double"
+        },
+        {
+          "id": "227205227397102",
+          "name": "UnitCount",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "BigInt"
+        },
+        {
+          "id": "227205227397103",
+          "name": "CycleTime",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "Double"
+        }
+      ]
+    }
+  },
+  {
+    "path": "EntityTypes/227205227397/Overviews/definition.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/overviews/1.0.0/schema.json",
+      "widgets": null,
+      "settings": {
+        "type": "fixedTime",
+        "fixedTimeRange": "Last7Days",
+        "interval": "OneHour",
+        "aggregation": "Average"
+      }
+    }
+  },
+  {
+    "path": "EntityTypes/227205227397/DataBindings/3fb1e64b-5076-4ea8-86cd-d019fbdc4b8e.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/dataBinding/1.0.0/schema.json",
+      "id": "3fb1e64b-5076-4ea8-86cd-d019fbdc4b8e",
+      "dataBindingConfiguration": {
+        "dataBindingType": "NonTimeSeries",
+        "propertyBindings": [
+          {
+            "sourceColumnName": "LineId",
+            "targetPropertyId": "227205227397001"
+          },
+          {
+            "sourceColumnName": "Name",
+            "targetPropertyId": "227205227397002"
+          },
+          {
+            "sourceColumnName": "PlantId",
+            "targetPropertyId": "227205227397003"
+          },
+          {
+            "sourceColumnName": "LineType",
+            "targetPropertyId": "227205227397004"
+          },
+          {
+            "sourceColumnName": "Capacity",
+            "targetPropertyId": "227205227397005"
+          },
+          {
+            "sourceColumnName": "Status",
+            "targetPropertyId": "227205227397006"
+          }
+        ],
+        "sourceTableProperties": {
+          "sourceType": "LakehouseTable",
+          "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+          "itemId": "bf867648-3337-4ef4-8410-edb6da85648f",
+          "sourceTableName": "DIM_LINE",
+          "sourceSchema": null
+        }
+      }
+    }
+  },
+  {
+    "path": "EntityTypes/227205227397/DataBindings/4d73c168-382f-407c-8710-1eb21500c37c.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/dataBinding/1.0.0/schema.json",
+      "id": "4d73c168-382f-407c-8710-1eb21500c37c",
+      "dataBindingConfiguration": {
+        "dataBindingType": "TimeSeries",
+        "timestampColumnName": "Timestamp",
+        "propertyBindings": [
+          {
+            "sourceColumnName": "Efficiency",
+            "targetPropertyId": "227205227397101"
+          },
+          {
+            "sourceColumnName": "UnitCount",
+            "targetPropertyId": "227205227397102"
+          },
+          {
+            "sourceColumnName": "CycleTime",
+            "targetPropertyId": "227205227397103"
+          },
+          {
+            "sourceColumnName": "LineId",
+            "targetPropertyId": "227205227397001"
+          }
+        ],
+        "sourceTableProperties": {
+          "sourceType": "KustoTable",
+          "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+          "itemId": "8dbb2598-02d8-4fe6-84f0-7f16a05368ec",
+          "clusterUri": "https://trd-avnf7am1q6yqb4mnwk.z2.kusto.fabric.microsoft.com",
+          "databaseName": "SG_ManufacturingEventhouse",
+          "sourceTableName": "ProductionMetrics"
+        }
+      }
+    }
+  },
+  {
+    "path": "EntityTypes/278359882408/definition.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/entityType/1.0.0/schema.json",
+      "id": "278359882408",
+      "namespace": "usertypes",
+      "baseEntityTypeId": null,
+      "name": "Equipment",
+      "entityIdParts": [
+        "278359882408001"
+      ],
+      "displayNamePropertyId": "278359882408002",
+      "namespaceType": "Custom",
+      "visibility": "Visible",
+      "properties": [
+        {
+          "id": "278359882408001",
+          "name": "EquipmentId",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "278359882408002",
+          "name": "Name",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "278359882408003",
+          "name": "LineId",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "278359882408004",
+          "name": "EquipmentType",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "278359882408005",
+          "name": "Manufacturer",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "278359882408006",
+          "name": "Model",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "278359882408007",
+          "name": "InstallDate",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "278359882408008",
+          "name": "Status",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        }
+      ],
+      "timeseriesProperties": [
+        {
+          "id": "278359882408101",
+          "name": "RunTimeMinutes",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "Double"
+        },
+        {
+          "id": "278359882408102",
+          "name": "DownTimeMinutes",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "Double"
+        },
+        {
+          "id": "278359882408103",
+          "name": "OperatingStatus",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        }
+      ]
+    }
+  },
+  {
+    "path": "EntityTypes/278359882408/DataBindings/ec9a9dac-8dbd-429a-bf92-9ae6ae24668a.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/dataBinding/1.0.0/schema.json",
+      "id": "ec9a9dac-8dbd-429a-bf92-9ae6ae24668a",
+      "dataBindingConfiguration": {
+        "dataBindingType": "NonTimeSeries",
+        "propertyBindings": [
+          {
+            "sourceColumnName": "EquipmentId",
+            "targetPropertyId": "278359882408001"
+          },
+          {
+            "sourceColumnName": "Name",
+            "targetPropertyId": "278359882408002"
+          },
+          {
+            "sourceColumnName": "LineId",
+            "targetPropertyId": "278359882408003"
+          },
+          {
+            "sourceColumnName": "EquipmentType",
+            "targetPropertyId": "278359882408004"
+          },
+          {
+            "sourceColumnName": "Manufacturer",
+            "targetPropertyId": "278359882408005"
+          },
+          {
+            "sourceColumnName": "Model",
+            "targetPropertyId": "278359882408006"
+          },
+          {
+            "sourceColumnName": "InstallDate",
+            "targetPropertyId": "278359882408007"
+          },
+          {
+            "sourceColumnName": "Status",
+            "targetPropertyId": "278359882408008"
+          }
+        ],
+        "sourceTableProperties": {
+          "sourceType": "LakehouseTable",
+          "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+          "itemId": "bf867648-3337-4ef4-8410-edb6da85648f",
+          "sourceTableName": "DIM_EQUIPMENT",
+          "sourceSchema": null
+        }
+      }
+    }
+  },
+  {
+    "path": "EntityTypes/278359882408/DataBindings/581f6fb1-1108-4010-9add-e2661598c44c.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/dataBinding/1.0.0/schema.json",
+      "id": "581f6fb1-1108-4010-9add-e2661598c44c",
+      "dataBindingConfiguration": {
+        "dataBindingType": "TimeSeries",
+        "timestampColumnName": "Timestamp",
+        "propertyBindings": [
+          {
+            "sourceColumnName": "RunTimeMinutes",
+            "targetPropertyId": "278359882408101"
+          },
+          {
+            "sourceColumnName": "DownTimeMinutes",
+            "targetPropertyId": "278359882408102"
+          },
+          {
+            "sourceColumnName": "OperatingStatus",
+            "targetPropertyId": "278359882408103"
+          },
+          {
+            "sourceColumnName": "EquipmentId",
+            "targetPropertyId": "278359882408001"
+          }
+        ],
+        "sourceTableProperties": {
+          "sourceType": "KustoTable",
+          "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+          "itemId": "8dbb2598-02d8-4fe6-84f0-7f16a05368ec",
+          "clusterUri": "https://trd-avnf7am1q6yqb4mnwk.z2.kusto.fabric.microsoft.com",
+          "databaseName": "SG_ManufacturingEventhouse",
+          "sourceTableName": "EquipmentStatus"
+        }
+      }
+    }
+  },
+  {
+    "path": "EntityTypes/852218420047/definition.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/entityType/1.0.0/schema.json",
+      "id": "852218420047",
+      "namespace": "usertypes",
+      "baseEntityTypeId": null,
+      "name": "Sensor",
+      "entityIdParts": [
+        "852218420047001"
+      ],
+      "displayNamePropertyId": "852218420047002",
+      "namespaceType": "Custom",
+      "visibility": "Visible",
+      "properties": [
+        {
+          "id": "852218420047001",
+          "name": "SensorId",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "852218420047002",
+          "name": "Name",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "852218420047003",
+          "name": "EquipmentId",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "852218420047004",
+          "name": "SensorType",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "852218420047005",
+          "name": "Unit",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "852218420047006",
+          "name": "MinValue",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "Double"
+        },
+        {
+          "id": "852218420047007",
+          "name": "MaxValue",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "Double"
+        },
+        {
+          "id": "852218420047008",
+          "name": "Status",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        }
+      ],
+      "timeseriesProperties": [
+        {
+          "id": "852218420047101",
+          "name": "Value",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "Double"
+        },
+        {
+          "id": "852218420047102",
+          "name": "Quality",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        }
+      ]
+    }
+  },
+  {
+    "path": "EntityTypes/852218420047/DataBindings/ad00f45d-ea46-4f3d-b5ba-50d70a990b6f.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/dataBinding/1.0.0/schema.json",
+      "id": "ad00f45d-ea46-4f3d-b5ba-50d70a990b6f",
+      "dataBindingConfiguration": {
+        "dataBindingType": "NonTimeSeries",
+        "propertyBindings": [
+          {
+            "sourceColumnName": "SensorId",
+            "targetPropertyId": "852218420047001"
+          },
+          {
+            "sourceColumnName": "Name",
+            "targetPropertyId": "852218420047002"
+          },
+          {
+            "sourceColumnName": "EquipmentId",
+            "targetPropertyId": "852218420047003"
+          },
+          {
+            "sourceColumnName": "SensorType",
+            "targetPropertyId": "852218420047004"
+          },
+          {
+            "sourceColumnName": "Unit",
+            "targetPropertyId": "852218420047005"
+          },
+          {
+            "sourceColumnName": "MinValue",
+            "targetPropertyId": "852218420047006"
+          },
+          {
+            "sourceColumnName": "MaxValue",
+            "targetPropertyId": "852218420047007"
+          },
+          {
+            "sourceColumnName": "Status",
+            "targetPropertyId": "852218420047008"
+          }
+        ],
+        "sourceTableProperties": {
+          "sourceType": "LakehouseTable",
+          "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+          "itemId": "bf867648-3337-4ef4-8410-edb6da85648f",
+          "sourceTableName": "DIM_SENSOR",
+          "sourceSchema": null
+        }
+      }
+    }
+  },
+  {
+    "path": "EntityTypes/852218420047/DataBindings/8f3fe542-b567-4f94-8a8c-035124c845ea.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/dataBinding/1.0.0/schema.json",
+      "id": "8f3fe542-b567-4f94-8a8c-035124c845ea",
+      "dataBindingConfiguration": {
+        "dataBindingType": "TimeSeries",
+        "timestampColumnName": "Timestamp",
+        "propertyBindings": [
+          {
+            "sourceColumnName": "Value",
+            "targetPropertyId": "852218420047101"
+          },
+          {
+            "sourceColumnName": "Quality",
+            "targetPropertyId": "852218420047102"
+          },
+          {
+            "sourceColumnName": "SensorId",
+            "targetPropertyId": "852218420047001"
+          }
+        ],
+        "sourceTableProperties": {
+          "sourceType": "KustoTable",
+          "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+          "itemId": "8dbb2598-02d8-4fe6-84f0-7f16a05368ec",
+          "clusterUri": "https://trd-avnf7am1q6yqb4mnwk.z2.kusto.fabric.microsoft.com",
+          "databaseName": "SG_ManufacturingEventhouse",
+          "sourceTableName": "SensorTelemetry"
+        }
+      }
+    }
+  },
+  {
+    "path": "EntityTypes/521093514768/definition.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/entityType/1.0.0/schema.json",
+      "id": "521093514768",
+      "namespace": "usertypes",
+      "baseEntityTypeId": null,
+      "name": "Product",
+      "entityIdParts": [
+        "521093514768001"
+      ],
+      "displayNamePropertyId": "521093514768003",
+      "namespaceType": "Custom",
+      "visibility": "Visible",
+      "properties": [
+        {
+          "id": "521093514768001",
+          "name": "ProductId",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "521093514768002",
+          "name": "SKU",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "521093514768003",
+          "name": "Name",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "521093514768004",
+          "name": "Category",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "521093514768005",
+          "name": "Division",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "521093514768006",
+          "name": "UnitCost",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "Double"
+        },
+        {
+          "id": "521093514768007",
+          "name": "UnitPrice",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "Double"
+        },
+        {
+          "id": "521093514768008",
+          "name": "Weight",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "Double"
+        },
+        {
+          "id": "521093514768009",
+          "name": "Status",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        }
+      ],
+      "timeseriesProperties": []
+    }
+  },
+  {
+    "path": "EntityTypes/521093514768/DataBindings/5bf52155-f36f-4d37-8cc1-48b999b3fdbc.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/dataBinding/1.0.0/schema.json",
+      "id": "5bf52155-f36f-4d37-8cc1-48b999b3fdbc",
+      "dataBindingConfiguration": {
+        "dataBindingType": "NonTimeSeries",
+        "propertyBindings": [
+          {
+            "sourceColumnName": "ProductId",
+            "targetPropertyId": "521093514768001"
+          },
+          {
+            "sourceColumnName": "SKU",
+            "targetPropertyId": "521093514768002"
+          },
+          {
+            "sourceColumnName": "Name",
+            "targetPropertyId": "521093514768003"
+          },
+          {
+            "sourceColumnName": "Category",
+            "targetPropertyId": "521093514768004"
+          },
+          {
+            "sourceColumnName": "Division",
+            "targetPropertyId": "521093514768005"
+          },
+          {
+            "sourceColumnName": "UnitCost",
+            "targetPropertyId": "521093514768006"
+          },
+          {
+            "sourceColumnName": "UnitPrice",
+            "targetPropertyId": "521093514768007"
+          },
+          {
+            "sourceColumnName": "Weight",
+            "targetPropertyId": "521093514768008"
+          },
+          {
+            "sourceColumnName": "Status",
+            "targetPropertyId": "521093514768009"
+          }
+        ],
+        "sourceTableProperties": {
+          "sourceType": "LakehouseTable",
+          "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+          "itemId": "bf867648-3337-4ef4-8410-edb6da85648f",
+          "sourceTableName": "DIM_PRODUCT",
+          "sourceSchema": null
+        }
+      }
+    }
+  },
+  {
+    "path": "EntityTypes/335473340519/definition.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/entityType/1.0.0/schema.json",
+      "id": "335473340519",
+      "namespace": "usertypes",
+      "baseEntityTypeId": null,
+      "name": "WorkOrder",
+      "entityIdParts": [
+        "335473340519001"
+      ],
+      "displayNamePropertyId": "335473340519001",
+      "namespaceType": "Custom",
+      "visibility": "Visible",
+      "properties": [
+        {
+          "id": "335473340519001",
+          "name": "WorkOrderId",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "335473340519002",
+          "name": "ProductId",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "335473340519003",
+          "name": "LineId",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "335473340519004",
+          "name": "Quantity",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "BigInt"
+        },
+        {
+          "id": "335473340519005",
+          "name": "StartDate",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "335473340519006",
+          "name": "DueDate",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "335473340519007",
+          "name": "Status",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        },
+        {
+          "id": "335473340519008",
+          "name": "Priority",
+          "redefines": null,
+          "baseTypeNamespaceType": null,
+          "valueType": "String"
+        }
+      ],
+      "timeseriesProperties": []
+    }
+  },
+  {
+    "path": "EntityTypes/335473340519/DataBindings/6585f14a-2f09-4030-ba4a-ae9169a5aa0c.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/dataBinding/1.0.0/schema.json",
+      "id": "6585f14a-2f09-4030-ba4a-ae9169a5aa0c",
+      "dataBindingConfiguration": {
+        "dataBindingType": "NonTimeSeries",
+        "propertyBindings": [
+          {
+            "sourceColumnName": "WorkOrderId",
+            "targetPropertyId": "335473340519001"
+          },
+          {
+            "sourceColumnName": "ProductId",
+            "targetPropertyId": "335473340519002"
+          },
+          {
+            "sourceColumnName": "LineId",
+            "targetPropertyId": "335473340519003"
+          },
+          {
+            "sourceColumnName": "Quantity",
+            "targetPropertyId": "335473340519004"
+          },
+          {
+            "sourceColumnName": "StartDate",
+            "targetPropertyId": "335473340519005"
+          },
+          {
+            "sourceColumnName": "DueDate",
+            "targetPropertyId": "335473340519006"
+          },
+          {
+            "sourceColumnName": "Status",
+            "targetPropertyId": "335473340519007"
+          },
+          {
+            "sourceColumnName": "Priority",
+            "targetPropertyId": "335473340519008"
+          }
+        ],
+        "sourceTableProperties": {
+          "sourceType": "LakehouseTable",
+          "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+          "itemId": "bf867648-3337-4ef4-8410-edb6da85648f",
+          "sourceTableName": "DIM_WORKORDER",
+          "sourceSchema": null
+        }
+      }
+    }
+  },
+  {
+    "path": "RelationshipTypes/100100100100101/definition.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/relationshipType/1.0.0/schema.json",
+      "namespace": "usertypes",
+      "id": "100100100100101",
+      "name": "Has_Line",
+      "namespaceType": "Custom",
+      "source": {
+        "entityTypeId": "296482030633"
+      },
+      "target": {
+        "entityTypeId": "227205227397"
+      }
+    }
+  },
+  {
+    "path": "RelationshipTypes/100100100100101/Contextualizations/b5991bae-cbe6-4ed1-aabe-ccd8f395272a.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/contextualization/1.0.0/schema.json",
+      "id": "b5991bae-cbe6-4ed1-aabe-ccd8f395272a",
+      "dataBindingTable": {
+        "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+        "itemId": "bf867648-3337-4ef4-8410-edb6da85648f",
+        "sourceTableName": "DIM_LINE",
+        "sourceSchema": null,
+        "sourceType": "LakehouseTable"
+      },
+      "sourceKeyRefBindings": [
+        {
+          "sourceColumnName": "PlantId",
+          "targetPropertyId": "296482030633001"
+        }
+      ],
+      "targetKeyRefBindings": [
+        {
+          "sourceColumnName": "LineId",
+          "targetPropertyId": "227205227397001"
+        }
+      ]
+    }
+  },
+  {
+    "path": "RelationshipTypes/100100100100102/definition.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/relationshipType/1.0.0/schema.json",
+      "namespace": "usertypes",
+      "id": "100100100100102",
+      "name": "Has_Equipment",
+      "namespaceType": "Custom",
+      "source": {
+        "entityTypeId": "227205227397"
+      },
+      "target": {
+        "entityTypeId": "278359882408"
+      }
+    }
+  },
+  {
+    "path": "RelationshipTypes/100100100100102/Contextualizations/e5fbc4da-6e60-49d0-913b-56f9310653a7.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/contextualization/1.0.0/schema.json",
+      "id": "e5fbc4da-6e60-49d0-913b-56f9310653a7",
+      "dataBindingTable": {
+        "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+        "itemId": "bf867648-3337-4ef4-8410-edb6da85648f",
+        "sourceTableName": "DIM_EQUIPMENT",
+        "sourceSchema": null,
+        "sourceType": "LakehouseTable"
+      },
+      "sourceKeyRefBindings": [
+        {
+          "sourceColumnName": "LineId",
+          "targetPropertyId": "227205227397001"
+        }
+      ],
+      "targetKeyRefBindings": [
+        {
+          "sourceColumnName": "EquipmentId",
+          "targetPropertyId": "278359882408001"
+        }
+      ]
+    }
+  },
+  {
+    "path": "RelationshipTypes/100100100100103/definition.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/relationshipType/1.0.0/schema.json",
+      "namespace": "usertypes",
+      "id": "100100100100103",
+      "name": "Has_Sensor",
+      "namespaceType": "Custom",
+      "source": {
+        "entityTypeId": "278359882408"
+      },
+      "target": {
+        "entityTypeId": "852218420047"
+      }
+    }
+  },
+  {
+    "path": "RelationshipTypes/100100100100103/Contextualizations/e0a608fc-2b51-476d-8a2d-f069be07f5f6.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/contextualization/1.0.0/schema.json",
+      "id": "e0a608fc-2b51-476d-8a2d-f069be07f5f6",
+      "dataBindingTable": {
+        "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+        "itemId": "bf867648-3337-4ef4-8410-edb6da85648f",
+        "sourceTableName": "DIM_SENSOR",
+        "sourceSchema": null,
+        "sourceType": "LakehouseTable"
+      },
+      "sourceKeyRefBindings": [
+        {
+          "sourceColumnName": "EquipmentId",
+          "targetPropertyId": "278359882408001"
+        }
+      ],
+      "targetKeyRefBindings": [
+        {
+          "sourceColumnName": "SensorId",
+          "targetPropertyId": "852218420047001"
+        }
+      ]
+    }
+  },
+  {
+    "path": "RelationshipTypes/100100100100104/definition.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/relationshipType/1.0.0/schema.json",
+      "namespace": "usertypes",
+      "id": "100100100100104",
+      "name": "Assigned_To",
+      "namespaceType": "Custom",
+      "source": {
+        "entityTypeId": "335473340519"
+      },
+      "target": {
+        "entityTypeId": "227205227397"
+      }
+    }
+  },
+  {
+    "path": "RelationshipTypes/100100100100104/Contextualizations/f622a5a4-9f60-49be-8941-157e73df9ac9.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/contextualization/1.0.0/schema.json",
+      "id": "f622a5a4-9f60-49be-8941-157e73df9ac9",
+      "dataBindingTable": {
+        "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+        "itemId": "bf867648-3337-4ef4-8410-edb6da85648f",
+        "sourceTableName": "DIM_WORKORDER",
+        "sourceSchema": null,
+        "sourceType": "LakehouseTable"
+      },
+      "sourceKeyRefBindings": [
+        {
+          "sourceColumnName": "WorkOrderId",
+          "targetPropertyId": "335473340519001"
+        }
+      ],
+      "targetKeyRefBindings": [
+        {
+          "sourceColumnName": "LineId",
+          "targetPropertyId": "227205227397001"
+        }
+      ]
+    }
+  },
+  {
+    "path": "RelationshipTypes/100100100100105/definition.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/relationshipType/1.0.0/schema.json",
+      "namespace": "usertypes",
+      "id": "100100100100105",
+      "name": "Produces",
+      "namespaceType": "Custom",
+      "source": {
+        "entityTypeId": "335473340519"
+      },
+      "target": {
+        "entityTypeId": "521093514768"
+      }
+    }
+  },
+  {
+    "path": "RelationshipTypes/100100100100105/Contextualizations/81ff2ef0-c7e3-46d4-910d-8e48d257067a.json",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/ontology/contextualization/1.0.0/schema.json",
+      "id": "81ff2ef0-c7e3-46d4-910d-8e48d257067a",
+      "dataBindingTable": {
+        "workspaceId": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+        "itemId": "bf867648-3337-4ef4-8410-edb6da85648f",
+        "sourceTableName": "DIM_WORKORDER",
+        "sourceSchema": null,
+        "sourceType": "LakehouseTable"
+      },
+      "sourceKeyRefBindings": [
+        {
+          "sourceColumnName": "WorkOrderId",
+          "targetPropertyId": "335473340519001"
+        }
+      ],
+      "targetKeyRefBindings": [
+        {
+          "sourceColumnName": "ProductId",
+          "targetPropertyId": "521093514768001"
+        }
+      ]
+    }
+  },
+  {
+    "path": ".platform",
+    "payload": {
+      "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+      "metadata": {
+        "type": "Ontology",
+        "displayName": "SG_ManufacturingOntology",
+        "description": "Saint-Gobain Manufacturing Digital Twin"
+      },
+      "config": {
+        "version": "2.0",
+        "logicalId": "00000000-0000-0000-0000-000000000000"
+      }
+    }
+  }
+]

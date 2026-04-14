@@ -1,0 +1,12 @@
+{
+  "namespace": "usertypes",
+  "id": "301000000000002",
+  "name": "Contains",
+  "namespaceType": "Custom",
+  "source": {
+    "entityTypeId": "101000000000002"
+  },
+  "target": {
+    "entityTypeId": "101000000000003"
+  }
+}

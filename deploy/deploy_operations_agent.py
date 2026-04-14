@@ -73,31 +73,13 @@ def build_instructions(thresholds: dict) -> str:
     fault_statuses = thresholds["fault_statuses"]
     fault_statuses_str = ", ".join(f"'{s}'" for s in fault_statuses)
     
-    return f"""You are monitoring a Saint-Gobain glass and building materials manufacturing operation with 5 plants, 12 production lines, 18 pieces of equipment, and 20 sensors.
+    return f"""Monitor these 3 rules and trigger the Alert Foundry Agent action for each.
 
-Monitor the following KQL tables in the connected database:
+Rule 1 - Temperature: When SensorTelemetry column Value exceeds {temp_max}, trigger Alert Foundry Agent with EquipmentId set to the SensorId column value, AnomalyType set to temperature_exceedance, Value set to the Value column value, Threshold set to {temp_max}, Severity set to critical.
 
-1. **SensorTelemetry** — columns: SensorId, Timestamp, Value, Unit, Quality
-   Alert when Value > {temp_max} for temperature sensors.
-   Temperature sensors: SG-SN-001, SG-SN-002, SG-SN-005, SG-SN-011, SG-SN-016, SG-SN-019.
-   Severity: high if > {temp_max}, critical if > {int(temp_max * 1.1)}.
+Rule 2 - Equipment Fault: When EquipmentStatus column OperatingStatus equals {fault_statuses_str}, trigger Alert Foundry Agent with EquipmentId set to the EquipmentId column value, AnomalyType set to equipment_fault, Value set to the OperatingStatus column value, Threshold set to Operating, Severity set to high.
 
-2. **EquipmentStatus** — columns: EquipmentId, Timestamp, Status, RunHours, CycleCount
-   Alert when Status is {fault_statuses_str}.
-   Alert when non-Operating duration exceeds {downtime_max} minutes.
-
-3. **ProductionMetrics** — columns: LineId, Timestamp, OutputUnits, DefectRate, OEE
-   Alert when OEE < {oee_min}.
-   Alert when yield (1 - DefectRate) < {yield_min}.
-
-When you detect an anomaly, trigger the Power Automate action with:
-- EquipmentId (or SensorId/LineId mapped to its parent equipment)
-- AnomalyType (one of: temperature_exceedance, excessive_downtime, oee_below_target, equipment_fault, yield_below_target)
-- Value (the triggering metric value)
-- Threshold (the configured threshold that was breached)
-- Severity (low, medium, high, or critical based on deviation)
-
-Also send a Teams notification to the configured recipient with a concise summary of the anomaly."""
+Rule 3 - Low OEE: When ProductionMetrics column Efficiency is below {oee_min}, trigger Alert Foundry Agent with EquipmentId set to the LineId column value, AnomalyType set to oee_below_target, Value set to the Efficiency column value, Threshold set to {oee_min}, Severity set to high."""
 
 
 def build_configurations_json(config: dict) -> dict:

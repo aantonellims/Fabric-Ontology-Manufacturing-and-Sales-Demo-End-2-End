@@ -169,6 +169,34 @@
 
 ---
 
+## Phase 10: Demo Enhancements & Hardening (2026-04-10)
+
+**Purpose**: Improvements identified during E2E validation and demo testing
+
+### System Prompt Enhancements
+
+- [x] T024 [US3] Add Equipment Downtime Cost Reference table (€/hr by equipment type) to `ontologies/SaintGobain/foundry-agent/system-prompt.md` — enables financial impact estimation in agent responses
+- [x] T025 [US3] Add cascading failure detection steps (5-step process) to Foundry Agent system prompt — agent now checks for cross-equipment correlation when analyzing anomalies
+- [x] T026 [US3] Add Financial Impact section to structured response format in system prompt — agent reports estimated downtime cost alongside technical analysis
+
+### Knowledge Base
+
+- [x] T027 [US3] Update `ontologies/SaintGobain/foundry-agent/knowledge/KB-002-equipment-fault-cascade.md` with Cascading Failure Detection Checklist (4 steps, cross-equipment correlation matrix)
+
+### Documentation & Testing
+
+- [x] T028 Update `specs/002-operations-agent/spec.md` with Implementation Learnings section — documents destructive API redeploy, parameter mapping, and testing best practices
+- [x] T029 Update `specs/002-operations-agent/plan.md` with Critical Implementation Learnings section
+- [x] T030 Update `README.md` with comprehensive E2E deployment guide including all manual portal steps, anomaly injection commands, and Copilot Chat prompts for agent-assisted deployment
+
+### Pending (Future)
+
+- [ ] T031 Create `tests/inject_anomalies_full.py` — enhanced anomaly injection script covering all 4 rule types with ontology-valid IDs (SG-SN-001 bath temp, SG-SN-005 lehr temp, SG-SN-014 autoclave pressure, SG-EQ-004 fault, SG-LN-001 OEE, SG-EQ-008 maintenance)
+- [ ] T032 Create FACT_INCIDENTS KQL table in Eventhouse (schema exists in `create-incidents-table.sql`, not yet created due to network issues during initial implementation)
+- [ ] T033 Add Power Automate incident logging step — parse Foundry Agent response and write to FACT_INCIDENTS via Lakehouse SQL endpoint
+- [ ] T034 Deploy RTI Dashboard with 4 KQL query panels (sensor timechart, alert timeline, incident status, equipment health)
+- [ ] T035 Create demo walkthrough script with narrated steps for live presentation
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

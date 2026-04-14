@@ -1,0 +1,17 @@
+{
+  "tableName": "TruckTelemetry",
+  "createCommand": ".create table TruckTelemetry (Timestamp: datetime, TruckId: string, Latitude: real, Longitude: real, Speed: real, Heading: real, Status: string, ETA: datetime, RouteId: string, ShipmentId: string)",
+  "streamingIngestionPolicy": ".alter table TruckTelemetry policy streamingingestion enable",
+  "columns": [
+    { "name": "Timestamp", "type": "datetime", "description": "UTC timestamp of telemetry reading" },
+    { "name": "TruckId", "type": "string", "description": "FK → DIM_TRUCK.TruckId" },
+    { "name": "Latitude", "type": "real", "description": "GPS latitude (43-53 Europe)" },
+    { "name": "Longitude", "type": "real", "description": "GPS longitude (-2 to 13 Europe)" },
+    { "name": "Speed", "type": "real", "description": "Current speed in km/h (0-120)" },
+    { "name": "Heading", "type": "real", "description": "Compass bearing in degrees (0-360)" },
+    { "name": "Status", "type": "string", "description": "InTransit, Loading, Delivered, Delayed, Recalled" },
+    { "name": "ETA", "type": "datetime", "description": "Estimated arrival time" },
+    { "name": "RouteId", "type": "string", "description": "Active route identifier" },
+    { "name": "ShipmentId", "type": "string", "description": "Active shipment identifier" }
+  ]
+}

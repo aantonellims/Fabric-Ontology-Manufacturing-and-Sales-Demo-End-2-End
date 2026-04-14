@@ -1,0 +1,37 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#4a86c8', 'primaryTextColor': '#ffffff', 'primaryBorderColor': '#2d5f8a', 'lineColor': '#333333', 'secondaryColor': '#f0ad4e', 'tertiaryColor': '#dff0d8', 'background': '#ffffff'}}}%%
+flowchart TD
+    ANOMALY["🌡️ Sensor Anomaly\n1250°C Bath Temp"]
+    OPS["🤖 Operations Agent V2\nDetects breach"]
+    TEAMS["💬 Teams Notification\nUser validates"]
+    PA["⚡ Power Automate\nInvokes Foundry Agent"]
+    FA["🧠 Foundry Agent V2\nQueries Data Agent V2"]
+    
+    subgraph Impact["📊 Business Impact Report"]
+        MFG["🏭 Manufacturing Impact\nEquipment hierarchy\nRoot cause analysis"]
+        BIZ["💰 Revenue at Risk\n€943K · 4 customers\n2 Platinum tier"]
+        CUST["👥 Customer Escalation\nSLA actions per KB-010"]
+        TRUCK["🚛 Logistics Impact\n4 trucks to recall/hold"]
+    end
+
+    EMAIL["📧 Email Alert\nFull structured report"]
+
+    ANOMALY --> OPS
+    OPS --> TEAMS
+    TEAMS --> PA
+    PA --> FA
+    FA --> MFG
+    FA --> BIZ
+    FA --> CUST
+    FA --> TRUCK
+    MFG --> EMAIL
+    BIZ --> EMAIL
+    CUST --> EMAIL
+    TRUCK --> EMAIL
+
+    style ANOMALY fill:#f44336,color:#fff,stroke:#c62828,stroke-width:2px
+    style OPS fill:#4a86c8,color:#fff,stroke:#2d5f8a,stroke-width:2px
+    style TEAMS fill:#7b1fa2,color:#fff,stroke:#4a148c,stroke-width:2px
+    style PA fill:#f0ad4e,color:#000,stroke:#e09b38,stroke-width:2px
+    style FA fill:#4caf50,color:#fff,stroke:#2e7d32,stroke-width:2px
+    style EMAIL fill:#1565c0,color:#fff,stroke:#0d47a1,stroke-width:2px
+    style Impact fill:#f5f5f5,stroke:#9e9e9e,stroke-width:1px

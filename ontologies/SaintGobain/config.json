@@ -1,35 +1,35 @@
 {
     "workspace": {
-        "id": "e66952f9-431f-45db-bfd4-56e31413ffd9",
+        "id": null,
         "name": "SG-Manufacturing-Ontology"
     },
     "capacity": {
-        "name": "msfabric001"
+        "name": "YOUR-CAPACITY-NAME"
     },
     "lakehouse": {
-        "id": "bf867648-3337-4ef4-8410-edb6da85648f",
+        "id": null,
         "name": "SG_ManufacturingLakehouse"
     },
     "eventhouse": {
-        "id": "bdc1b545-a092-4c8f-a9bd-00a44df45e2e",
+        "id": null,
         "name": "SG_ManufacturingEventhouse"
     },
     "kqlDatabase": {
-        "id": "8dbb2598-02d8-4fe6-84f0-7f16a05368ec",
+        "id": null,
         "name": "SG_ManufacturingEventhouse",
-        "queryServiceUri": "https://trd-avnf7am1q6yqb4mnwk.z2.kusto.fabric.microsoft.com"
+        "queryServiceUri": null
     },
     "ontology": {
-        "id": "72c7c916-df43-40e5-ba7b-833ffd063a71",
+        "id": null,
         "name": "SG_ManufacturingOntology"
     },
     "semanticModel": {
-        "id": "9af46896-b4ae-4114-8b3e-9ff837fdc18a",
+        "id": null,
         "name": "SG-Manufacturing"
     },
     "apiBase": "https://api.fabric.microsoft.com/v1",
     "operationsAgent": {
-        "id": "f1ab8f5f-d541-40fd-8eb9-a7b239041905",
+        "id": null,
         "displayName": "SG-OperationsAgent",
         "powerAutomateConnectionString": null,
         "shouldRun": true,
@@ -46,11 +46,81 @@
         }
     },
     "foundryAgent": {
-        "projectEndpoint": "https://project-eastus-nextgen-001.services.ai.azure.com/api/projects/project-eastus-nextgen-001",
-        "agentId": "asst_0pFX0EVvOzTj4oMXVyi1SU2a",
+        "projectEndpoint": "https://YOUR-PROJECT.services.ai.azure.com/api/projects/YOUR-PROJECT",
+        "agentId": null,
         "agentName": "SG-FoundryAgent",
-        "model": "gpt-4.1",
+        "model": "gpt-4o",
         "fabricConnectionId": null,
-        "vectorStoreId": "vs_T66vdJ92IXgmNx4ayeQMR1CO"
+        "vectorStoreId": null
+    },
+    "simulator": {
+        "telemetry_interval_seconds": 30,
+        "anomaly_interval_minutes": 10,
+        "sensor_ids": null,
+        "enabled_anomaly_types": [
+            "temperature",
+            "fault",
+            "oee",
+            "maintenance"
+        ],
+        "anomaly_targets": {
+            "temperature": {
+                "sensorId": "SG-SN-015",
+                "value": 1250
+            },
+            "fault": {
+                "equipmentId": "SG-EQ-004"
+            },
+            "oee": {
+                "lineId": "SG-LN-001",
+                "value": 48
+            },
+            "maintenance": {
+                "equipmentId": "SG-EQ-008"
+            }
+        }
+    },
+    "dashboard": {
+        "id": null,
+        "displayName": "SG-Dashboard-RTI"
+    },
+    "ontologyV2": {
+        "id": null,
+        "name": "SG_ManufacturingOntology_V2"
+    },
+    "dataAgentV2": {
+        "id": null,
+        "name": "SG_ManufacturingAgent_V2"
+    },
+    "foundryAgentV2": {
+        "projectEndpoint": "https://YOUR-PROJECT.services.ai.azure.com/api/projects/YOUR-PROJECT",
+        "agentId": null,
+        "agentName": "SG-FoundryAgent-V2",
+        "model": "gpt-4o",
+        "fabricConnectionId": null,
+        "vectorStoreId": null,
+        "agentVersion": null
+    },
+    "semanticModelV2": {
+        "id": null,
+        "name": "SG-Manufacturing-V2"
+    },
+    "dashboardV2": {
+        "id": null,
+        "displayName": "SG-Dashboard-RTI-V2"
+    },
+    "truckSimulator": {
+        "interval_seconds": 30,
+        "routes_file": "ontologies/SaintGobain/simulator/truck_routes.json",
+        "active_trucks": [
+            "SG-TRK-001",
+            "SG-TRK-002",
+            "SG-TRK-003"
+        ]
+    },
+    "operationsAgentV2": {
+        "id": null,
+        "displayName": "SG-OperationsAgent-V2",
+        "shouldRun": true
     }
 }

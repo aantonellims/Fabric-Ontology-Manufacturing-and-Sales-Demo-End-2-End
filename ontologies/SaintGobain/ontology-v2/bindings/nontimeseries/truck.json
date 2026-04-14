@@ -1,0 +1,22 @@
+{
+  "id": "a1000007-0000-0000-0000-000000000005",
+  "entityTypeId": "101000000000005",
+  "dataBindingConfiguration": {
+    "dataBindingType": "NonTimeSeries",
+    "propertyBindings": [
+      { "sourceColumnName": "TruckId", "targetPropertyId": "201000000000040" },
+      { "sourceColumnName": "PlateNumber", "targetPropertyId": "201000000000041" },
+      { "sourceColumnName": "Carrier", "targetPropertyId": "201000000000042" },
+      { "sourceColumnName": "CapacityTons", "targetPropertyId": "201000000000043" },
+      { "sourceColumnName": "CurrentStatus", "targetPropertyId": "201000000000044" },
+      { "sourceColumnName": "HomeBaseCity", "targetPropertyId": "201000000000045" }
+    ],
+    "sourceTableProperties": {
+      "sourceType": "LakehouseTable",
+      "workspaceId": "__WORKSPACE_ID__",
+      "itemId": "__LAKEHOUSE_ID__",
+      "sourceTableName": "DIM_TRUCK",
+      "sourceSchema": "dbo"
+    }
+  }
+}

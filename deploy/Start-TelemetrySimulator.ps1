@@ -34,14 +34,11 @@ if (-not (Test-Path $simulatorScript)) {
 }
 
 Write-Host "=== Starting Telemetry Simulator ===" -ForegroundColor Cyan
+Write-Host "  Config: $configPath" -ForegroundColor DarkGray
 Write-Host "  KQL Endpoint: $($config.kqlDatabase.queryServiceUri)" -ForegroundColor DarkGray
 Write-Host "  Database: $($config.kqlDatabase.name)" -ForegroundColor DarkGray
-
-# Set environment variables for the simulator
-$env:KUSTO_CLUSTER = $config.kqlDatabase.queryServiceUri
-$env:KUSTO_DATABASE = $config.kqlDatabase.name
 
 Write-Host "`nLaunching simulator..." -ForegroundColor Yellow
 Write-Host "Press Ctrl+C to stop`n" -ForegroundColor DarkGray
 
-python $simulatorScript
+python $simulatorScript --config $configPath

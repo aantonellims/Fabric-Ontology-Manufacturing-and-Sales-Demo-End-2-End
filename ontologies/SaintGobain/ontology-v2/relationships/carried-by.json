@@ -1,0 +1,12 @@
+{
+  "namespace": "usertypes",
+  "id": "301000000000006",
+  "name": "Carried_By",
+  "namespaceType": "Custom",
+  "source": {
+    "entityTypeId": "101000000000004"
+  },
+  "target": {
+    "entityTypeId": "101000000000005"
+  }
+}

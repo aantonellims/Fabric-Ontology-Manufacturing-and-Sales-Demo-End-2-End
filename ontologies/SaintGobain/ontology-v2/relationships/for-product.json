@@ -1,0 +1,12 @@
+{
+  "namespace": "usertypes",
+  "id": "301000000000003",
+  "name": "For_Product",
+  "namespaceType": "Custom",
+  "source": {
+    "entityTypeId": "101000000000003"
+  },
+  "target": {
+    "entityTypeId": "100660193859420"
+  }
+}

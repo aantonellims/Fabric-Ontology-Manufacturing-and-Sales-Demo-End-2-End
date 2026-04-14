@@ -1,0 +1,204 @@
+{
+  "name": "10abc6d1-2d82-45dc-a1a2-f03a403b4bff",
+  "id": "/providers/Microsoft.ProcessSimple/environments/Default-bd87d1c7-540b-4037-9451-8c6708dc9233/flows/10abc6d1-2d82-45dc-a1a2-f03a403b4bff",
+  "type": "Microsoft.ProcessSimple/environments/flows",
+  "properties": {
+    "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+    "displayName": "TriggerFoundryWFV2_3",
+    "userType": "Owner",
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        }
+      },
+      "triggers": {
+        "When_an_activator_rule_is_triggered": {
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "parameters": {
+              "connectionInfo": "e66952f9-431f-45db-bfd4-56e31413ffd9/reflexes/83cfb6fc-582c-4312-a3cb-2d08c5cd9c6b/config/powerAutomate/flow?connectionString=gOQmE9_EFFRPNdEFC1sQp-krS6yrIbw02J28k8qtUjlSxUZJvCJUVqkVuIk%7C0b5b10a7e92b4bacab21bc34d89dbc93"
+            },
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_dataactivator",
+              "connectionName": "shared_dataactivator",
+              "operationId": "CreatePowerAutomateWorkflow"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "actions": {
+        "Invoke_Agent": {
+          "runAfter": {},
+          "type": "OpenApiConnection",
+          "inputs": {
+            "parameters": {
+              "api-version": "2025-11-15-preview",
+              "body/input": "@concat('MANUFACTURING ALERT \u2014 BUSINESS IMPACT ASSESSMENT REQUIRED.\r\n\r\nEquipment: ', triggerBody()?['inputFields']?['EquipmentId'], '\r\nAnomaly: ', triggerBody()?['inputFields']?['AnomalyType'], '\r\nValue: ', triggerBody()?['inputFields']?['Value'], '\r\nThreshold: ', triggerBody()?['inputFields']?['Threshold'], '\r\nSeverity: ', triggerBody()?['inputFields']?['Severity'], '\r\nPlant: ', triggerBody()?['inputFields']?['PlantContext'], '\r\n\r\nAnalyze this alert using the Fabric Data Agent and knowledge base. Provide ALL of the following:\r\n\r\n1. MANUFACTURING IMPACT: Equipment hierarchy, root cause hypothesis, corrective actions (immediate/short-term/long-term).\r\n\r\n2. BUSINESS IMPACT: Using the plant name above, find all customers with sales orders shipping from that plant. Show customer names, priority tiers, order IDs, and total revenue at risk in EUR. Use the shipment path: SalesOrder \u2192 Shipment \u2192 Plant.\r\n\r\n3. CUSTOMER ESCALATION: For each affected Platinum-tier customer, recommend escalation actions per KB-010 procedures.\r\n\r\n4. LOGISTICS IMPACT: Find all trucks carrying shipments from the affected plant. Show truck IDs, carriers, shipment status, and recommend action (Recall/Hold/Continue) for each.\r\n\r\n5. INCIDENT SUMMARY: One-line summary, adjusted severity considering business impact, and KB article references.')",
+              "body/agent/type": "agent_reference",
+              "body/agent/name": "SG-FoundryAgent-V2",
+              "body/agent/version": "6",
+              "body/background": false,
+              "body/truncation": "disabled",
+              "body/parallel_tool_calls": true,
+              "body/store": true
+            },
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_azureagentservice",
+              "connectionName": "shared_azureagentservice",
+              "operationId": "InvokeAgent"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "AgentOutput": {
+          "runAfter": {
+            "Invoke_Agent": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": "@outputs('Invoke_Agent')?['body/output']"
+        },
+        "Apply_to_each": {
+          "foreach": "@outputs('AgentOutput')",
+          "actions": {
+            "Condition": {
+              "actions": {
+                "Send_an_email_(V2)": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "parameters": {
+                      "emailMessage/To": "admin@MngEnvMCAP922143.onmicrosoft.com",
+                      "emailMessage/Subject": "@concat('[', toUpper(triggerBody()?['inputFields']?['Severity']), '] Manufacturing & Business Impact Alert \u2014 ', triggerBody()?['inputFields']?['EquipmentId'], ' \u2014 ', triggerBody()?['inputFields']?['AnomalyType'])",
+                      "emailMessage/Body": "<p class=\"editor-paragraph\">@{concat('<html><body style=\"font-family:Segoe UI,Arial,sans-serif;color:#333;max-width:900px;margin:auto;\"><div style=\"background:#c62828;padding:16px;border-radius:8px 8px 0 0;\"><h1 style=\"color:white;margin:0;\">\u26a0 Manufacturing & Business Impact Alert</h1><p style=\"color:#ffcdd2;margin:4px 0 0;\">Equipment: ',triggerBody()?['inputFields']?['EquipmentId'],' | Plant: ',triggerBody()?['inputFields']?['PlantContext'],' | Severity: ',triggerBody()?['inputFields']?['Severity'],'</p><p style=\"color:#ffcdd2;margin:2px 0 0;\">Anomaly: ',triggerBody()?['inputFields']?['AnomalyType'],' | Value: ',triggerBody()?['inputFields']?['Value'],' (Threshold: ',triggerBody()?['inputFields']?['Threshold'],')</p></div><div style=\"padding:20px;border:1px solid #ddd;border-top:none;\">',replace(replace(replace(items('Apply_to_each')?['content']?[0]?['text'],decodeUriComponent('%0A'),'<br>'),'## ','<h2 style=\"color:#c62828;border-bottom:2px solid #c62828;padding-bottom:4px;\">'),'### ','<h3 style=\"color:#1565c0;\">'),'</div><div style=\"background:#1565c0;padding:12px;border-radius:0 0 8px 8px;\"><p style=\"color:white;margin:0;font-size:13px;\">\ud83d\udcb0 Revenue at Risk &amp; Customer Impact analysis included above | \ud83d\ude9b Logistics actions recommended</p></div><div style=\"background:#f5f5f5;padding:12px;text-align:center;font-size:12px;color:#999;\">Generated by SG-FoundryAgent-V2 | ',utcNow(),'</div></body></html>')}</p>",
+                      "emailMessage/Importance": "Normal"
+                    },
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+                      "connectionName": "shared_office365",
+                      "operationId": "SendEmailV2"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              },
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@items('Apply_to_each')?['type']",
+                      "message"
+                    ]
+                  }
+                ]
+              },
+              "type": "If"
+            }
+          },
+          "runAfter": {
+            "AgentOutput": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        }
+      },
+      "outputs": {}
+    },
+    "state": "Started",
+    "connectionReferences": {
+      "shared_dataactivator": {
+        "connectionName": "shared-dataactivator-acc6467b-d076-4950-b436-9eb11e0a8cfe",
+        "source": "Embedded",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_dataactivator",
+        "displayName": "Data Activator",
+        "iconUri": "https://conn-afd-prod-endpoint-bmc9bqahasf3grgk.b01.azurefd.net/releases/v1.0.1722/1.0.1722.3976/dataactivator/icon.png",
+        "brandColor": "#F0F0F0",
+        "tier": "Premium",
+        "apiName": "dataactivator",
+        "isProcessSimpleApiReferenceConversionAlreadyDone": false
+      },
+      "shared_azureagentservice": {
+        "connectionName": "shared-azureagentser-4e6e1e46-9bae-41ad-aa95-70616899c7da",
+        "source": "Embedded",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_azureagentservice",
+        "displayName": "Azure AI Foundry Agent Service",
+        "iconUri": "https://conn-afd-prod-endpoint-bmc9bqahasf3grgk.b01.azurefd.net/releases/v1.0.1802/1.0.1802.4673/azureagentservice/icon.png",
+        "brandColor": "#000000",
+        "tier": "Premium",
+        "apiName": "azureagentservice",
+        "isProcessSimpleApiReferenceConversionAlreadyDone": false
+      },
+      "shared_office365": {
+        "connectionName": "shared-office365-58e58802-939f-40b2-b714-c5b4225b11ae",
+        "source": "Embedded",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_office365",
+        "displayName": "Office 365 Outlook",
+        "iconUri": "https://conn-afd-prod-endpoint-bmc9bqahasf3grgk.b01.azurefd.net/releases/v1.0.1802/1.0.1802.4699/office365/icon.png",
+        "brandColor": "#0078D4",
+        "tier": "Standard",
+        "apiName": "office365",
+        "isProcessSimpleApiReferenceConversionAlreadyDone": false
+      }
+    },
+    "createdTime": "2026-04-13T17:20:30.1410684Z",
+    "lastModifiedTime": "2026-04-13T17:28:58.1975877Z",
+    "flowSuspensionReason": "None",
+    "environment": {
+      "name": "Default-bd87d1c7-540b-4037-9451-8c6708dc9233",
+      "type": "Microsoft.ProcessSimple/environments",
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-bd87d1c7-540b-4037-9451-8c6708dc9233"
+    },
+    "definitionSummary": {
+      "triggers": [
+        {
+          "type": "OpenApiConnectionWebhook",
+          "swaggerOperationId": "CreatePowerAutomateWorkflow"
+        }
+      ],
+      "actions": [
+        {
+          "type": "OpenApiConnection",
+          "swaggerOperationId": "InvokeAgent"
+        },
+        {
+          "type": "Compose"
+        },
+        {
+          "type": "Foreach"
+        },
+        {
+          "type": "If"
+        },
+        {
+          "type": "OpenApiConnection",
+          "swaggerOperationId": "SendEmailV2"
+        }
+      ]
+    },
+    "creator": {
+      "tenantId": "bd87d1c7-540b-4037-9451-8c6708dc9233",
+      "objectId": "dc7fe711-db18-4ccf-88b1-111979ebe477",
+      "userId": "dc7fe711-db18-4ccf-88b1-111979ebe477",
+      "userType": "ActiveDirectory"
+    },
+    "installationStatus": "NotApplicable",
+    "provisioningMethod": "FromDefinition",
+    "flowFailureAlertSubscribed": true,
+    "referencedResources": [],
+    "isManaged": false,
+    "machineDescriptionData": {}
+  }
+}

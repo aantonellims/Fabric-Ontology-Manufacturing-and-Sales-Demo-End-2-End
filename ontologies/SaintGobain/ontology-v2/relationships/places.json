@@ -1,0 +1,12 @@
+{
+  "namespace": "usertypes",
+  "id": "301000000000001",
+  "name": "Places",
+  "namespaceType": "Custom",
+  "source": {
+    "entityTypeId": "101000000000001"
+  },
+  "target": {
+    "entityTypeId": "101000000000002"
+  }
+}

@@ -25,6 +25,7 @@ build/
 *.env
 .env.*
 secrets.json
+config.local.json
 
 # OS files
 .DS_Store
@@ -52,4 +53,10 @@ desktop.ini
 # Diagnostic scripts outputs
 diag_*.json
 test_*.json
-test_*.json
+
+# Draw.io auto-backup files
+.$*.bkp
+
+# Node.js (from mermaid-cli rendering)
+node_modules/
+package-lock.json

@@ -1,0 +1,9 @@
+CustomerId,Name,Region,Country,Segment,AnnualRevenue,PriorityTier,ContactEmail,ContactPhone
+SG-CU-001,Bouygues Construction,Western Europe,FR,Construction,450000000,Platinum,procurement@bouygues-construction.fr,+33-1-3060-1234
+SG-CU-002,Volkswagen AG,Central Europe,DE,Automotive,250000000,Platinum,glass.supply@volkswagen.de,+49-5361-9-0
+SG-CU-003,Heijmans NV,Western Europe,NL,Construction,120000000,Gold,materials@heijmans.nl,+31-73-543-5111
+SG-CU-004,Wienerberger AG,Central Europe,DE,Construction,85000000,Gold,supply@wienerberger.de,+49-511-610-70
+SG-CU-005,IKEA Supply AG,Northern Europe,CH,Retail,200000000,Platinum,sourcing@ikea-supply.ch,+41-44-308-3000
+SG-CU-006,Knauf Gips KG,Central Europe,DE,Industrial,65000000,Silver,purchasing@knauf.de,+49-9323-31-0
+SG-CU-007,Besix Group,Western Europe,BE,Construction,95000000,Gold,procurement@besix.com,+32-2-402-6211
+SG-CU-008,ArcelorMittal Luxembourg,Western Europe,LU,Industrial,180000000,Platinum,supply.chain@arcelormittal.lu,+352-4792-1

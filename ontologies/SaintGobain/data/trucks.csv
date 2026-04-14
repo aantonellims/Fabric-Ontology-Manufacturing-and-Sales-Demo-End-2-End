@@ -1,0 +1,7 @@
+TruckId,PlateNumber,Carrier,CapacityTons,CurrentStatus,HomeBaseCity
+SG-TRK-001,DE-AC 4521,Rhenus Logistics,18.5,Available,Aachen
+SG-TRK-002,FR-59 BKL 003,XPO Logistics,22.0,InTransit,Aniche
+SG-TRK-003,DE-HR 7734,DB Schenker,15.0,Available,Herzogenrath
+SG-TRK-004,FR-49 MNP 112,Geodis,25.0,Loading,Chemillé
+SG-TRK-005,FR-57 RTL 208,Kuehne+Nagel,20.0,InTransit,Serémange
+SG-TRK-006,BE-1 ABC 234,DHL Freight,17.5,Maintenance,Brussels

@@ -1,0 +1,12 @@
+{
+  "namespace": "usertypes",
+  "id": "301000000000005",
+  "name": "Departs_From",
+  "namespaceType": "Custom",
+  "source": {
+    "entityTypeId": "101000000000004"
+  },
+  "target": {
+    "entityTypeId": "100998852136471"
+  }
+}

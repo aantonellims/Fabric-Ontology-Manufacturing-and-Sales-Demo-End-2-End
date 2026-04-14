@@ -1,0 +1,31 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#4a86c8', 'primaryTextColor': '#ffffff', 'primaryBorderColor': '#2d5f8a', 'lineColor': '#333333', 'secondaryColor': '#f0ad4e', 'tertiaryColor': '#dff0d8', 'background': '#ffffff'}}}%%
+flowchart LR
+    subgraph Tier1["Tier 1 — Detection"]
+        KQL["☁️ KQL Telemetry\n4 tables"]
+        OPS["🤖 Fabric\nOperations Agent\n4 playbook rules"]
+    end
+
+    subgraph Tier2["Tier 2 — Orchestration"]
+        TEAMS["💬 Teams\nNotification"]
+        PA["⚡ Power Automate\nFabric Activator trigger"]
+    end
+
+    subgraph Tier3["Tier 3 — AI Analysis"]
+        FA["🧠 Foundry Agent\nAI analysis"]
+        DA["📊 Data Agent\nOntology GQL"]
+        KB["📚 Knowledge Base\n8 KB articles"]
+    end
+
+    OUT["📧 Email\nStructured Response"]
+
+    KQL --> OPS
+    OPS --> TEAMS
+    OPS --> PA
+    PA --> FA
+    FA --> DA
+    FA --> KB
+    FA --> OUT
+
+    style Tier1 fill:#e8f4fd,stroke:#4a86c8,stroke-width:2px
+    style Tier2 fill:#fff8e1,stroke:#f0ad4e,stroke-width:2px
+    style Tier3 fill:#e8f5e9,stroke:#4caf50,stroke-width:2px

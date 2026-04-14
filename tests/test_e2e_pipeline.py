@@ -109,6 +109,7 @@ def invoke_foundry_agent_directly(config: dict) -> bool:
     foundry_config = config.get("foundryAgent", {})
     project_endpoint = foundry_config.get("projectEndpoint")
     agent_name = foundry_config.get("agentName", "SG-FoundryAgent")
+    agent_version = foundry_config.get("agentVersion", "1")
     
     if not project_endpoint:
         print("      ⚠ No foundryAgent.projectEndpoint configured")
@@ -116,7 +117,7 @@ def invoke_foundry_agent_directly(config: dict) -> bool:
     
     # Get token and invoke
     credential = DefaultAzureCredential()
-    token = credential.get_token("https://ml.azure.com/.default").token
+    token = credential.get_token("https://ai.azure.com/.default").token
     
     alert_input = """Manufacturing alert received.
 Equipment: SG-SN-001
@@ -131,8 +132,13 @@ Analyze this alert using the Fabric Data Agent for ontology context and the know
     url = f"{project_endpoint}/openai/v1/responses"
     body = {
         "input": alert_input,
-        "agent_reference": {"name": agent_name},
-        "tool_choice": "auto"
+        "agent_reference": {
+            "name": agent_name,
+            "version": agent_version,
+            "type": "agent_reference"
+        },
+        "tool_choice": "auto",
+        "store": True
     }
     
     headers = {
@@ -149,12 +155,37 @@ Analyze this alert using the Fabric Data Agent for ontology context and the know
             status = result.get("status", "unknown")
             if status == "completed":
                 print("      ✓ Foundry Agent responded successfully")
+                # Print trace details
+                resp_id = result.get("id", "")
+                usage = result.get("usage", {})
+                print(f"      Response ID: {resp_id}")
+                if usage:
+                    print(f"      Tokens: input={usage.get('input_tokens',0)}, output={usage.get('output_tokens',0)}")
+                # Print agent response text
+                output = result.get("output", [])
+                for item in output:
+                    if item.get("type") == "message":
+                        for c in item.get("content", []):
+                            if c.get("type") == "output_text":
+                                text = c.get("text", "")
+                                print("\n" + "-" * 60)
+                                print("Foundry Agent Response:")
+                                print("-" * 60)
+                                print(text[:3000])
+                                if len(text) > 3000:
+                                    print(f"\n... ({len(text) - 3000} more characters)")
+                                print("-" * 60)
                 return True
             else:
                 print(f"      ⚠ Foundry Agent status: {status}")
                 return False
     except Exception as e:
-        print(f"      ✗ Foundry Agent error: {e}")
+        if hasattr(e, 'read'):
+            error_body = e.read().decode()
+            print(f"      ✗ Foundry Agent error: {e}")
+            print(f"      Response: {error_body[:500]}")
+        else:
+            print(f"      ✗ Foundry Agent error: {e}")
         return False
 
 

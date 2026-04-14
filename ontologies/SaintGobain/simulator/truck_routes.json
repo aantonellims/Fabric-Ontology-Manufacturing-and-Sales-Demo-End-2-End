@@ -1,0 +1,92 @@
+[
+  {
+    "routeId": "ROUTE-001",
+    "origin": { "name": "Aachen", "plantId": "SG-PLT-001", "lat": 50.7753, "lon": 6.0839 },
+    "destination": { "name": "Paris", "lat": 48.8566, "lon": 2.3522 },
+    "distanceKm": 480,
+    "estimatedHours": 6,
+    "waypoints": [
+      { "lat": 50.7753, "lon": 6.0839, "km": 0 },
+      { "lat": 50.6833, "lon": 5.5667, "km": 45 },
+      { "lat": 50.4501, "lon": 4.4820, "km": 130 },
+      { "lat": 50.0875, "lon": 3.5208, "km": 220 },
+      { "lat": 49.8448, "lon": 3.2877, "km": 280 },
+      { "lat": 49.4432, "lon": 2.8231, "km": 350 },
+      { "lat": 49.0097, "lon": 2.5479, "km": 420 },
+      { "lat": 48.8566, "lon": 2.3522, "km": 480 }
+    ]
+  },
+  {
+    "routeId": "ROUTE-002",
+    "origin": { "name": "Herzogenrath", "plantId": "SG-PLT-005", "lat": 50.8667, "lon": 6.1000 },
+    "destination": { "name": "Amsterdam", "lat": 52.3676, "lon": 4.9041 },
+    "distanceKm": 250,
+    "estimatedHours": 3,
+    "waypoints": [
+      { "lat": 50.8667, "lon": 6.1000, "km": 0 },
+      { "lat": 50.9375, "lon": 5.9500, "km": 20 },
+      { "lat": 51.1642, "lon": 5.8372, "km": 50 },
+      { "lat": 51.4416, "lon": 5.4697, "km": 90 },
+      { "lat": 51.6862, "lon": 5.3034, "km": 120 },
+      { "lat": 51.9244, "lon": 5.0912, "km": 160 },
+      { "lat": 52.1561, "lon": 4.9823, "km": 200 },
+      { "lat": 52.3676, "lon": 4.9041, "km": 250 }
+    ]
+  },
+  {
+    "routeId": "ROUTE-003",
+    "origin": { "name": "Chemillé", "plantId": "SG-PLT-003", "lat": 47.2139, "lon": -0.7250 },
+    "destination": { "name": "Brussels", "lat": 50.8503, "lon": 4.3517 },
+    "distanceKm": 580,
+    "estimatedHours": 7,
+    "waypoints": [
+      { "lat": 47.2139, "lon": -0.7250, "km": 0 },
+      { "lat": 47.4712, "lon": -0.5518, "km": 35 },
+      { "lat": 47.8400, "lon": 0.2000, "km": 100 },
+      { "lat": 48.1147, "lon": 0.7281, "km": 165 },
+      { "lat": 48.4469, "lon": 1.4885, "km": 250 },
+      { "lat": 48.8566, "lon": 2.3522, "km": 340 },
+      { "lat": 49.4329, "lon": 2.8265, "km": 410 },
+      { "lat": 49.8941, "lon": 3.4005, "km": 470 },
+      { "lat": 50.3674, "lon": 3.5200, "km": 530 },
+      { "lat": 50.8503, "lon": 4.3517, "km": 580 }
+    ]
+  },
+  {
+    "routeId": "ROUTE-004",
+    "origin": { "name": "Serémange", "plantId": "SG-PLT-004", "lat": 49.3167, "lon": 6.0833 },
+    "destination": { "name": "Munich", "lat": 48.1351, "lon": 11.5820 },
+    "distanceKm": 520,
+    "estimatedHours": 6.5,
+    "waypoints": [
+      { "lat": 49.3167, "lon": 6.0833, "km": 0 },
+      { "lat": 49.2400, "lon": 6.9950, "km": 70 },
+      { "lat": 49.2402, "lon": 7.3600, "km": 100 },
+      { "lat": 49.0069, "lon": 8.4037, "km": 190 },
+      { "lat": 48.7758, "lon": 9.1829, "km": 275 },
+      { "lat": 48.6616, "lon": 9.8500, "km": 340 },
+      { "lat": 48.5234, "lon": 10.4522, "km": 400 },
+      { "lat": 48.3705, "lon": 10.8987, "km": 450 },
+      { "lat": 48.1351, "lon": 11.5820, "km": 520 }
+    ]
+  },
+  {
+    "routeId": "ROUTE-005",
+    "origin": { "name": "Aniche", "plantId": "SG-PLT-002", "lat": 50.3316, "lon": 3.2537 },
+    "destination": { "name": "Lyon", "lat": 45.7640, "lon": 4.8357 },
+    "distanceKm": 650,
+    "estimatedHours": 8,
+    "waypoints": [
+      { "lat": 50.3316, "lon": 3.2537, "km": 0 },
+      { "lat": 49.8941, "lon": 3.0000, "km": 55 },
+      { "lat": 49.4329, "lon": 2.8265, "km": 115 },
+      { "lat": 48.8566, "lon": 2.3522, "km": 200 },
+      { "lat": 48.3900, "lon": 2.6900, "km": 260 },
+      { "lat": 47.9790, "lon": 3.3960, "km": 330 },
+      { "lat": 47.3216, "lon": 3.5700, "km": 410 },
+      { "lat": 46.7102, "lon": 4.1533, "km": 500 },
+      { "lat": 46.2012, "lon": 4.5700, "km": 565 },
+      { "lat": 45.7640, "lon": 4.8357, "km": 650 }
+    ]
+  }
+]

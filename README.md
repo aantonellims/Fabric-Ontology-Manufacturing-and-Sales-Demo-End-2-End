@@ -12,44 +12,38 @@ This accelerator deploys a complete **Digital Twin** solution on Microsoft Fabri
 
 | Component | Description |
 |-----------|-------------|
-| **Ontology** | 6 entity types (Plant, Line, Equipment, Sensor, Product, WorkOrder) with relationships and data bindings |
-| **Lakehouse** | 9 Delta tables (6 dimensions + 3 fact tables) for master data |
-| **Eventhouse** | 4 KQL tables for real-time telemetry (sensors, status, metrics, alerts) |
+| **Ontology V1** | 6 entity types (Plant, Line, Equipment, Sensor, Product, WorkOrder) with relationships and data bindings |
+| **Ontology V2** | 11 entity types (+Customer, SalesOrder, SalesOrderLine, Shipment, Truck) with cross-domain bridges |
+| **Lakehouse** | 14 Delta tables (9 manufacturing + 5 sales/logistics) |
+| **Eventhouse** | 5 KQL tables for real-time telemetry (sensors, equipment, production, alerts, truck GPS) |
 | **Semantic Model** | DirectLake star schema with 15 relationships and 15 DAX measures |
-| **Data Agent** | AI-powered natural language queries over the ontology |
+| **Data Agent V2** | AI-powered NL queries across manufacturing + sales ontology |
+| **Operations Agent V2** | Anomaly detection → business impact assessment via Foundry Agent |
+| **Foundry Agent V2** | AI analysis with Data Agent tool + 10 KB articles (inc. supply chain + customer escalation) |
+| **Truck Simulator** | GPS telemetry for 6 trucks on 5 European routes |
 
 **Included Sample Domain**: Saint-Gobain Manufacturing (Glass & Building Materials)
 
+## 📦 Features Overview
+
+This accelerator is organized into 4 incremental features, each with its own spec-kit (spec, plan, tasks, quickstart):
+
+| # | Feature | Description | Status | Spec |
+|---|---------|-------------|--------|------|
+| **001** | [Ontology E2E](#-option-1-deploy-existing-ontology-script-based) | Foundational deployment: workspace, lakehouse (9 tables), eventhouse (4 KQL tables), ontology (6 entities), semantic model, data agent | ✅ Deployed | [specs/001-ontology-e2e/](specs/001-ontology-e2e/) |
+| **002** | [Operations Agent](#-operations-agent-feature-002--three-tier-agentic-pipeline) | Three-tier pipeline: Ops Agent → Power Automate → Foundry Agent (8 KB articles) for anomaly analysis | ✅ Deployed | [specs/002-operations-agent/](specs/002-operations-agent/) |
+| **003** | RTI Dashboard + Simulator | KQL Dashboard (4 panels) + continuous telemetry simulator with anomaly injection | ✅ Deployed | [specs/003-rti-dashboard-simulator/](specs/003-rti-dashboard-simulator/) |
+| **004** | [Sales & Logistics V2](#-sales--logistics-domain-extension-feature-004--cross-domain-business-impact) | +5 entity types, +6 relationships, cross-domain bridges, truck GPS, business impact assessment | ✅ Core deployed | [specs/004-sales-domain-logistics/](specs/004-sales-domain-logistics/) |
+
+### Dependency Graph
+
+![Dependency Graph](docs/diagrams/dependency-graph.png)
+
 ## 🏗️ Architecture
 
-```mermaid
-graph TB
-    User["👤 User<br/><i>Natural Language Query</i>"]
-    Agent["🤖 Data Agent<br/><i>GQL + Time-Series Selectors</i>"]
+![E2E Architecture](specs/004-sales-domain-logistics/e2e-diagram.png)
 
-    Ontology["🧠 Ontology<br/><i>6 Entity Types · 5 Relationships · 9 Data Bindings</i>"]
-
-    SM["📊 Semantic Model<br/><i>DirectLake Star Schema<br/>9 Tables · 15 Relationships · 15 DAX Measures</i>"]
-
-    EH["⚡ Eventhouse / KQL Database<br/><i>SensorTelemetry · EquipmentStatus<br/>ProductionMetrics · Alerts</i>"]
-
-    LH["🗄️ Lakehouse<br/><i>DIM_PLANT · DIM_LINE · DIM_EQUIPMENT · DIM_SENSOR<br/>DIM_PRODUCT · DIM_WORKORDER<br/>FACT_PRODUCTION · FACT_WORK_ORDER · FACT_EQUIPMENT_OEE</i>"]
-
-    User --> Agent
-    Agent --> Ontology
-    Ontology -->|"NonTimeSeries<br/>Bindings"| SM
-    Ontology -->|"TimeSeries<br/>Bindings"| EH
-    SM -->|"DirectLake"| LH
-
-    style User fill:#6C757D,stroke:#495057,color:#fff
-    style Agent fill:#4A90D9,stroke:#2C5F8A,color:#fff
-    style Ontology fill:#7B68EE,stroke:#5A4FCF,color:#fff
-    style SM fill:#F2C811,stroke:#C9A70E,color:#000
-    style EH fill:#FF8C00,stroke:#CC7000,color:#fff
-    style LH fill:#2E8B57,stroke:#1E6B3F,color:#fff
-```
-
-> **Key insight**: The **Ontology** sits on top of two data layers — the **Semantic Model** (static entity properties via NonTimeSeries bindings) and the **Eventhouse** (real-time telemetry via TimeSeries bindings). The Semantic Model itself is a DirectLake star schema built on the **Lakehouse** Delta tables. The Data Agent queries only the Ontology — data bindings handle the routing transparently.
+> Source: [e2e-diagram.drawio](specs/004-sales-domain-logistics/e2e-diagram.drawio) — open in [draw.io](https://app.diagrams.net) to edit
 
 ---
 
@@ -71,8 +65,8 @@ The fastest way to deploy the complete Saint-Gobain Manufacturing Ontology.
 
 ```powershell
 # Clone the repository
-git clone https://github.com/YOUR-ORG/Ontology-Manuf.git
-cd Ontology-Manuf
+git clone https://github.com/YOUR-ORG/Fabric-Ontology-Manufacturing-and-Sales-Demo-End-2-End.git
+cd Fabric-Ontology-Manufacturing-and-Sales-Demo-End-2-End
 
 # Login to Azure
 az login
@@ -146,71 +140,363 @@ python tools/validate_deployment.py
 
 ---
 
-## 🤖 Operations Agent (Feature 002)
+## 🤖 Operations Agent (Feature 002) — Three-Tier Agentic Pipeline
 
-An intelligent monitoring pipeline that detects anomalies in KQL telemetry and triggers AI-powered analysis.
+An intelligent monitoring pipeline that detects anomalies in KQL telemetry and triggers AI-powered analysis via a Foundry Agent.
 
-### Architecture: Three-Tier Agentic Pipeline
+**Status**: ✅ Deployed & Demo-Validated (2026-04-10)
 
-```
-KQL Telemetry → Fabric Operations Agent → Power Automate → Foundry Agent → Structured Response
-                (monitors anomalies)      (bridges)        (AI analysis)   (actions + context)
-                     ↓
-              Teams Notification
-```
+### Architecture
+
+![Operations Agent Pipeline](docs/diagrams/ops-agent-pipeline.png)
 
 | Tier | Component | Purpose |
 |------|-----------|---------|
-| 1 | **Fabric Operations Agent** | Monitors KQL tables, detects 5 anomaly types, triggers actions |
-| 2 | **Power Automate** | Bridges Operations Agent to Foundry via HTTP POST |
-| 3 | **Foundry Agent** | AI analysis with Data Agent (ontology) + file_search (KB articles) |
+| 1 | **Fabric Operations Agent** | Monitors KQL tables, detects 4 anomaly types via auto-generated playbook, triggers actions with 5 parameters |
+| 2 | **Power Automate** | Fabric Activator trigger → **Invoke Agent** (Foundry connector) → AgentOutput → Condition → Send email |
+| 3 | **Foundry Agent** | AI analysis with Data Agent (ontology hierarchy) + file_search (KB articles) |
 
-### Anomaly Types Detected
+### Anomaly Types Detected (4 Playbook Rules)
 
-| Type | Threshold | Description |
-|------|-----------|-------------|
-| `temperature_exceedance` | > 1100°C | Furnace/process temperature alerts |
-| `excessive_downtime` | > 150 min | Equipment non-operating duration |
-| `oee_below_target` | < 75% | Overall equipment effectiveness |
-| `yield_below_target` | < 85% | Production quality (1 - DefectRate) |
-| `equipment_fault` | Status = Fault/Maintenance | Equipment status alerts |
+| Rule | KQL Table | Condition | Example |
+|------|-----------|-----------|---------|
+| Sensor Temperature | SensorTelemetry | Value > threshold | SG-SN-001 Bath Temp > 1120°C |
+| Equipment Fault | EquipmentStatus | Status = Fault | SG-EQ-004 Magnetron Sputter Coater |
+| Production Line OEE | ProductionMetrics | OEE < 75% | SG-LN-001 Float Line 1 at 48% |
+| Maintenance Status | EquipmentStatus | Status = Maintenance | SG-EQ-008 Autoclave Unit |
 
-### Deploy Operations Agent
+### Deploy Operations Agent (Full E2E)
 
 **Prerequisite**: Complete 001-ontology-e2e deployment first (Data Agent must be published).
 
-```powershell
-# Deploy Foundry Agent + Operations Agent
-.\deploy\Deploy-OperationsAgent.ps1 -OntologyPath "ontologies/SaintGobain"
+#### Step 1: Configure config.json
 
-# Or deploy individually:
-python deploy/deploy_foundry_agent.py   # Tier 3: Foundry Agent with KB articles
-python deploy/deploy_operations_agent.py  # Tier 1: Fabric Operations Agent
-```
+Ensure `ontologies/SaintGobain/config.json` has `operationsAgent` and `foundryAgent` sections. See [quickstart.md](specs/002-operations-agent/quickstart.md) Step 1.
 
-**Manual steps** (cannot be automated):
-1. Publish the Fabric Data Agent (Fabric portal → Data Agent → Publish)
-2. Create Foundry-Fabric connection (Foundry portal → Connected Resources → Microsoft Fabric)
-3. Wire Power Automate flow (see [quickstart.md](specs/002-operations-agent/quickstart.md) Step 6)
+#### Step 2: Publish Fabric Data Agent (⚠️ MANUAL)
 
-### Verify Deployment
+Open Fabric Portal → workspace → Data Agent (`SG_ManufacturingAgent`) → click **Publish**.
+
+#### Step 3: Create Foundry-Fabric Connection (⚠️ MANUAL)
+
+Go to [Azure AI Foundry](https://ai.azure.com) → project → Connected Resources → + New connection → Microsoft Fabric → select workspace + Data Agent. Copy connection ID to `config.json` → `foundryAgent.fabricConnectionId`.
+
+#### Step 4: Deploy Foundry Agent (script)
 
 ```bash
-# Test Operations Agent exists and is configured correctly
-python tests/test_operations_agent.py
+python deploy/deploy_foundry_agent.py
+```
+
+Creates the Foundry prompt agent with `fabric_dataagent_preview` tool + `file_search` tool (8 KB articles vector store).
+
+#### Step 5: Deploy Operations Agent (script — INITIAL ONLY)
+
+```bash
+python deploy/deploy_operations_agent.py
+```
+
+> **⚠️ CRITICAL**: Use this script only for **initial creation**. The API `updateDefinition` call **wipes the playbook, action connection, recipient, and shouldRun state**. After initial deploy, all updates must be done in the Fabric portal.
+
+#### Step 6: Configure Operations Agent in Portal (⚠️ MANUAL)
+
+After the script creates the item:
+
+1. Open the Operations Agent in Fabric Portal
+2. Review/paste the monitoring instructions
+3. Click **"Generate Playbook"** — should produce 4 rules
+4. **Verify Action Parameters**: Go to **Actions** and confirm these 5 parameters are defined:
+   - `EquipmentId` (string) — the sensor or equipment ID triggering the alert
+   - `AnomalyType` (string) — type of anomaly (e.g., temperature_exceedance)
+   - `Value` (string) — measured value that breached threshold
+   - `Threshold` (string) — configured threshold value
+   - `Severity` (string) — alert severity level
+   
+   If parameters are missing, add them. The instructions must explicitly map KQL columns to parameters (e.g., "EquipmentId set to the SensorId column value") — without this, the playbook sends empty values.
+5. Connect the Power Automate flow (see Step 7)
+6. Set the **recipient** email for Teams notifications
+7. Click **Start** to activate the agent
+
+#### Step 7: Configure Power Automate Flow (⚠️ MANUAL)
+
+See [quickstart.md](specs/002-operations-agent/quickstart.md) Step 6 for detailed instructions.
+
+The actual flow uses the native **Invoke Agent** connector (not a raw HTTP POST):
+
+```
+When an activator rule is triggered     ← Fabric Activator trigger (5 params)
+  ↓
+Invoke Agent (SG-FoundryAgent)          ← AI Foundry connector (formats alert as prompt)
+  ↓
+AgentOutput (variable)                  ← Capture agent response
+  ↓
+Apply to each → Condition               ← Loop over output items
+  ↓ True
+  Send an email (V2)                    ← Email analysis to operations team
+```
+
+1. Create flow with **"When an activator rule is triggered"** trigger (Fabric Activator)
+2. Add **"Invoke Agent"** action (Azure AI Foundry connector) → select `SG-FoundryAgent`
+3. Format the input using `triggerBody()?['inputFields']?['EquipmentId']` etc.
+4. Add **"Initialize variable"** `AgentOutput` to capture response
+5. Add **"Apply to each"** → **Condition** (check non-empty) → **Send email (V2)** in True branch
+6. Save the flow → go back to Operations Agent portal → connect this flow to the action
+7. Test
+
+#### Step 8: Test End-to-End
+
+```bash
+# Verify Operations Agent is active with playbook rules
+python tests/quick_check.py
+
+# Inject anomalies across all 4 rule types using real ontology IDs
+python tests/inject_anomalies.py
+
+# Wait 1-5 minutes, then check:
+# ✅ Teams notification from Operations Agent
+# ✅ Power Automate flow run history (make.powerautomate.com)
+# ✅ Foundry Agent trace (AI Foundry portal → Tracing)
+```
+
+**Alternative: Inject specific anomalies manually via Python:**
+
+```python
+# Inline injection example (run from repo root)
+python -c "
+import json, urllib.request
+from datetime import datetime, timezone
+from azure.identity import DefaultAzureCredential
+
+config = json.load(open('ontologies/SaintGobain/config.json'))
+query_uri = config['kqlDatabase']['queryServiceUri']
+db_name = config['kqlDatabase']['name']
+credential = DefaultAzureCredential()
+token = credential.get_token('https://api.kusto.windows.net/.default').token
+
+def ingest(kql):
+    body = json.dumps({'db': db_name, 'csl': kql}).encode('utf-8')
+    req = urllib.request.Request(f'{query_uri}/v1/rest/mgmt', data=body,
+        headers={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}, method='POST')
+    with urllib.request.urlopen(req) as resp:
+        return resp.status == 200
+
+now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+# Sensor temperature exceedance (Bath Temp on Float Bath, max=1120)
+ingest(f'.ingest inline into table SensorTelemetry <|\nSG-SN-001,{now},1250,Celsius,Good')
+
+# Equipment fault (Magnetron Sputter Coater)
+ingest(f'.ingest inline into table EquipmentStatus <|\nSG-EQ-004,{now},Fault,8520.5,45230')
+
+# Low OEE (Float Line 1, threshold=75%)
+ingest(f'.ingest inline into table ProductionMetrics <|\nSG-LN-001,{now},320,4.2,48.0')
+
+# Equipment in maintenance (Autoclave Unit)
+ingest(f'.ingest inline into table EquipmentStatus <|\nSG-EQ-008,{now},Maintenance,16900.0,98450')
+"
+```
+
+**Valid Ontology IDs for Testing:**
+
+| Type | ID Range | Examples |
+|------|----------|---------|
+| Sensors | SG-SN-001 to SG-SN-020 | **SG-SN-015 (Autoclave Temp) ✓ recommended**, SG-SN-014 (Autoclave Pressure) |
+| Equipment | SG-EQ-001 to SG-EQ-018 | SG-EQ-001 (Float Bath), SG-EQ-004 (Sputter Coater), SG-EQ-008 (Autoclave) |
+| Lines | SG-LN-001 to SG-LN-012 | SG-LN-001 (Float Line 1), SG-LN-002 (Coating Line) |
+
+> **Note**: Use **SG-SN-015** (Autoclave Temperature) for temperature tests — it is confirmed to resolve correctly via the Fabric Data Agent. Other sensors (SG-SN-001, SG-SN-003, SG-SN-005) may have hierarchy resolution issues.
+
+See `ontologies/SaintGobain/data/sensors.csv` and `equipment.csv` for the full list with thresholds.
+
+---
+
+## 🚛 Sales & Logistics Domain Extension (Feature 004) — Cross-Domain Business Impact
+
+Extends the manufacturing ontology with **sales, customers, shipments, and fleet tracking** to demonstrate automated business impact assessment when manufacturing anomalies occur.
+
+**Status**: ✅ Deployed & E2E Demo-Validated (2026-04-14)
+
+### What V2 Adds
+
+| Component | V1 (Manufacturing) | V2 (+ Sales & Logistics) |
+|-----------|--------------------|-----------------------|
+| Entity Types | 6 (Plant, Line, Equipment, Sensor, Product, WorkOrder) | **11** (+Customer, SalesOrder, SalesOrderLine, Shipment, Truck) |
+| Relationships | 5 | **11** (+Places, Contains, For_Product, Shipped_Via, Departs_From, Carried_By) |
+| Cross-Domain Bridges | 0 | **2** (SalesOrderLine→Product, Shipment→Plant) |
+| Lakehouse Tables | 9 | **14** (+DIM_CUSTOMER, DIM_TRUCK, FACT_SALES_ORDER, FACT_SALES_ORDER_LINE, FACT_SHIPMENT) |
+| KQL Tables | 4 | **5** (+TruckTelemetry with GPS streaming) |
+| KB Articles | 8 | **10** (+KB-009 Supply Chain Impact, KB-010 Customer Escalation) |
+
+### E2E Demo Flow
+
+![E2E Demo Flow](docs/diagrams/e2e-demo-flow.png)
+
+### Deploy V2 (Step by Step)
+
+**Prerequisite**: Complete V1 deployment (001-ontology-e2e + 002-operations-agent) first.
+
+#### Step 1: Ingest Sales Data
+
+```bash
+python deploy/ingest_sales_data.py
+# Creates 5 Lakehouse tables + TruckTelemetry KQL table
+```
+
+#### Step 2: Deploy V2 Ontology
+
+```bash
+# Note: The ontology deploy is complex due to Fabric ID remapping.
+# Use the incremental approach via tools/complete_v2_ontology.py
+# and tools/complete_v2_ctx.py for cross-domain relationships.
+# See specs/004-sales-domain-logistics/plan.md for details.
+```
+
+#### Step 3: Deploy Data Agent V2
+
+```bash
+python deploy/deploy_data_agent_v2.py
+# Then publish manually in Fabric portal: open SG_ManufacturingAgent_V2 → Publish
+```
+
+#### Step 4: Deploy Foundry Agent V2
+
+```bash
+azd auth login  # Foundry needs azd auth
+python deploy/deploy_foundry_agent_v2.py
+# Then in Foundry portal: connect Fabric Data Agent tool (Connected Resources → Microsoft Fabric)
+```
+
+#### Step 5: Deploy Operations Agent V2
+
+```bash
+python deploy/deploy_operations_agent_v2.py
+# Then in Fabric portal:
+# 1. Open SG-OperationsAgent-V2
+# 2. Paste V1-style instructions (with "Trigger Foundry Agent V2" action name)
+# 3. Add 6 parameters: EquipmentId, AnomalyType, Value, Threshold, Severity, PlantContext
+# 4. Generate playbook → Start
+```
+
+#### Step 6: Configure Power Automate Flow V2 (⚠️ MANUAL)
+
+Create flow with:
+- **Trigger**: "When an activator rule is triggered" → connection string from V2 Operations Agent
+- **Invoke Agent**: SG-FoundryAgent-V2 with this prompt:
+
+```
+concat('MANUFACTURING ALERT — BUSINESS IMPACT ASSESSMENT REQUIRED.
+Equipment: ', triggerBody()?['inputFields']?['EquipmentId'], '
+Anomaly: ', triggerBody()?['inputFields']?['AnomalyType'], '
+Value: ', triggerBody()?['inputFields']?['Value'], '
+Threshold: ', triggerBody()?['inputFields']?['Threshold'], '
+Severity: ', triggerBody()?['inputFields']?['Severity'], '
+
+Analyze this alert. Provide:
+1. MANUFACTURING IMPACT: Equipment hierarchy, root cause, corrective actions.
+2. BUSINESS IMPACT: Find the plant, then all customers with orders shipping from it. Show revenue at risk.
+3. CUSTOMER ESCALATION: Platinum-tier actions per KB-010.
+4. LOGISTICS IMPACT: Trucks carrying shipments from affected plant. Recommend Recall/Hold/Continue.
+5. INCIDENT SUMMARY: One-line summary with adjusted severity.')
+```
+
+- **Email**: V2 styled alert with `SG-OperationsAgent-V2 → SG-FoundryAgent-V2` credit line
+
+#### Step 7: Start Truck Simulator
+
+```bash
+python deploy/start_truck_simulator.py --duration 600 --interval 15
+# 6 trucks on 5 European routes, GPS telemetry every 15 seconds
+```
+
+#### Step 8: Test E2E
+
+```bash
+# Inject anomaly and poll flow
+python tests/e2e_v2_demo.py
+
+# Or inject manually and check Teams:
+python tests/inject_anomalies.py temperature
+```
+
+### Data Agent V2 Demo Script
+
+A 24-question progressive demo is available at [specs/004-sales-domain-logistics/demo-script-data-agent.md](specs/004-sales-domain-logistics/demo-script-data-agent.md):
+
+| Act | Theme | Key Queries |
+|-----|-------|-------------|
+| 1 | Situational Awareness | List plants, customers, order summary |
+| 2 | Anomaly Hits Aachen | Orders, customers, products from Aachen |
+| 3 | Logistics Impact | Trucks, InTransit shipments, delays |
+| 4 | Customer Deep Dives | Bouygues orders, products, shipments |
+| 5 | Revenue at Risk | Total exposure, full order trace, Platinum customers |
+| 6 | Fleet Overview | All trucks, assignments, Aachen-specific |
+| 7 | **E2E Anomaly → €** | Sensor → Equipment → Plant → Customers → Revenue → Trucks |
+
+### GQL Query Tips
+
+```
+# Reserved words need backtick escaping:
+MATCH (pr:`Product`) ...
+MATCH (so:SalesOrder)-[:`Contains`]->(sol:SalesOrderLine) ...
+MATCH (sol:SalesOrderLine)-[:`For_Product`]->(pr:`Product`) ...
+
+# Plant impact queries — always start from SalesOrder, not Plant:
+MATCH (so:SalesOrder)-[:`Shipped_Via`]->(sh:Shipment)-[:`Departs_From`]->(p:Plant)
+WHERE p.Name = "Saint-Gobain Aachen Flat Glass"
+RETURN so.OrderId, so.TotalValue, sh.ShipmentId
+```
+
+### Key Deployment Learnings (004)
+
+| Issue | Resolution |
+|-------|-----------|
+| Fabric remaps entity IDs on deploy | Cross-domain relationships must use deployed IDs (see `tools/v1_definition_dump.json`) |
+| `Product`, `Contains` are GQL reserved | Must backtick-escape in all queries |
+| Graph model takes 10-20 min to load | Wait after ontology creation before testing GQL |
+| OneLake upload needs storage token | Use `storage.azure.com/.default` scope, not `api.fabric.microsoft.com` |
+| Data Agent publish is portal-only | No API available — must click Publish in Fabric UI |
+| PlantContext can't auto-populate | Operations Agent can't resolve sensor→plant from KQL — Foundry Agent discovers it |
+| Fabric Activator auth issues | New reflexes may get "Unauthorized" — reuse V1 flow trigger or recreate connection |
+
+### Documentation (004)
+
+- **Spec**: [specs/004-sales-domain-logistics/spec.md](specs/004-sales-domain-logistics/spec.md)
+- **Plan**: [specs/004-sales-domain-logistics/plan.md](specs/004-sales-domain-logistics/plan.md)
+- **Tasks**: [specs/004-sales-domain-logistics/tasks.md](specs/004-sales-domain-logistics/tasks.md) (59/75 complete)
+- **Demo Script**: [specs/004-sales-domain-logistics/demo-script-data-agent.md](specs/004-sales-domain-logistics/demo-script-data-agent.md)
+- **Architecture Diagram**: [specs/004-sales-domain-logistics/e2e-diagram.drawio](specs/004-sales-domain-logistics/e2e-diagram.drawio)
+
+### ⚠️ Key Gotchas
+
+| Issue | Resolution |
+|-------|-----------|
+| API redeploy wipes playbook | **Never** re-run `deploy_operations_agent.py` after portal setup — use portal for updates |
+| Empty parameter values in Teams | Ensure instructions explicitly map columns to parameters (e.g., "EquipmentId set to the SensorId column value") |
+| Agent shows Inactive | Open portal → click Start; verify `shouldRun: true` via `tests/quick_check.py` |
+| Power Automate not triggering | Check action connection in portal → reconnect if disconnected |
+| No Teams notification | Verify recipient is set and Fabric Operations Agent Teams app is installed |
+
+### Verify Individual Components
+
+```bash
+# Check Operations Agent state, playbook, action connection
+python tests/quick_check.py
 
 # Test Foundry Agent directly (bypasses Ops Agent + Power Automate)
 python tests/test_foundry_agent.py
 
-# Inject anomalous telemetry and verify full chain
+# Verify Operations Agent item exists in workspace
+python tests/test_operations_agent.py
+
+# Full E2E test (inject + wait + verify)
 python tests/test_e2e_pipeline.py
 ```
 
 ### Documentation
 
-- **Quickstart**: [specs/002-operations-agent/quickstart.md](specs/002-operations-agent/quickstart.md)
-- **Specification**: [specs/002-operations-agent/spec.md](specs/002-operations-agent/spec.md)
-- **Architecture**: [specs/002-operations-agent/plan.md](specs/002-operations-agent/plan.md)
+- **Quickstart (E2E guide)**: [specs/002-operations-agent/quickstart.md](specs/002-operations-agent/quickstart.md)
+- **Specification**: [specs/002-operations-agent/spec.md](specs/002-operations-agent/spec.md) — includes Implementation Learnings section
+- **Architecture & Plan**: [specs/002-operations-agent/plan.md](specs/002-operations-agent/plan.md) — includes Critical Learnings
+- **Tasks**: [specs/002-operations-agent/tasks.md](specs/002-operations-agent/tasks.md) — T001-T035, Phases 1-10
 
 ---
 
@@ -347,6 +633,83 @@ match the plan.md design decisions.
 ### Step 13: Test the Data Agent
 
 Open the **Data Agent** in Fabric Portal and test with the queries from [Step 3 in Option 1](#step-3-test-the-deployment).
+
+### Step 14: Deploy Operations Agent (Agent-Assisted)
+
+After the ontology + Data Agent are working, deploy the three-tier Operations Agent pipeline. Use these Copilot Chat prompts:
+
+#### 14a — Deploy Foundry Agent
+
+```
+Read ontologies/SaintGobain/config.json and run:
+python deploy/deploy_foundry_agent.py
+
+This will create the Foundry Agent with the Data Agent tool and KB articles vector store.
+Verify it completes successfully and saves agentId + vectorStoreId to config.json.
+```
+
+#### 14b — Deploy Operations Agent (initial creation only)
+
+```
+Run: python deploy/deploy_operations_agent.py
+
+⚠️ IMPORTANT: This script should only be used for INITIAL creation. 
+After this, all Operations Agent updates must be done in the Fabric portal 
+because the API wipes the playbook and action connections.
+```
+
+#### 14c — Configure Operations Agent in Portal (manual)
+
+```
+I need to configure the Operations Agent in the Fabric portal. 
+The script created the item but I need to:
+1. Open the Operations Agent in Fabric Portal
+2. Review the monitoring instructions
+3. Click "Generate Playbook" (should produce 4 rules: Sensor Temperature, 
+   Equipment Fault, Production Line OEE, Maintenance Status)
+4. Verify Action Parameters: confirm EquipmentId, AnomalyType, Value, 
+   Threshold, Severity are all defined in the action. If missing, add them.
+   The instructions must explicitly map KQL columns to parameters.
+5. Create the Power Automate flow:
+   - Trigger: "When an activator rule is triggered" (Fabric Activator)
+   - Action: "Invoke Agent" (AI Foundry connector, select SG-FoundryAgent)
+   - Variable: AgentOutput to capture response
+   - Loop: Apply to each → Condition → Send email (V2) in True branch
+6. Connect the flow back to the Operations Agent action
+7. Set the recipient email
+8. Start the agent
+
+Can you show me the quickstart instructions for the Power Automate flow setup?
+Read specs/002-operations-agent/quickstart.md Step 6 and summarize the flow configuration.
+```
+
+#### 14d — Test the Operations Agent E2E
+
+```
+Verify the Operations Agent is active and test the full pipeline:
+1. Run: python tests/quick_check.py — check agent state, playbook rules, action connection
+2. Run: python tests/inject_anomalies.py — inject anomalies across all 4 rule types
+3. Wait 1-5 minutes for the Operations Agent evaluation cycle
+4. Check Teams for notifications
+5. Check Power Automate run history at make.powerautomate.com
+6. Check the Foundry Agent traces in the AI Foundry portal
+
+Use only real ontology IDs from ontologies/SaintGobain/data/sensors.csv and equipment.csv.
+```
+
+#### 14e — Troubleshoot (if needed)
+
+```
+The Operations Agent is not triggering. Run: python tests/quick_check.py
+and tell me what the output shows for:
+- Agent state (should be "Active")
+- shouldRun (should be True)
+- Playbook rules (should be 4)
+- Action connection (should be connected)
+
+If any of these are wrong, guide me through fixing it in the portal.
+Do NOT re-run deploy_operations_agent.py — it will wipe the playbook and action connection.
+```
 
 ---
 
@@ -577,7 +940,7 @@ Open the **Data Agent** in Fabric Portal and test with domain-specific questions
 ## 📁 Project Structure
 
 ```
-Ontology-Manuf/
+Fabric-Ontology-Manufacturing-and-Sales-Demo-End-2-End/
 ├── Deploy-Ontology.ps1              # Main orchestrator script
 ├── deploy/                          # Core deployment scripts
 │   ├── Deploy-Infrastructure.ps1    # Create workspace, lakehouse, eventhouse
@@ -589,6 +952,14 @@ Ontology-Manuf/
 │   ├── deploy_data_agent.py         # Configure Data Agent with ontology source
 │   ├── deploy_ontology_definition.py# Push ontology via Item Definition API
 │   ├── deploy_semantic_model.py     # Create DirectLake semantic model
+│   ├── deploy_foundry_agent.py      # Deploy Foundry Agent + KB vector store (002)
+│   ├── deploy_operations_agent.py   # Deploy Fabric Operations Agent item (002, initial only!)
+│   ├── deploy_data_agent_v2.py     # Deploy Data Agent V2 → V2 ontology (004)
+│   ├── deploy_foundry_agent_v2.py  # Deploy Foundry Agent V2 + 10 KB articles (004)
+│   ├── deploy_operations_agent_v2.py # Deploy Operations Agent V2 (004)
+│   ├── ingest_sales_data.py        # Ingest 5 sales CSVs + create TruckTelemetry KQL (004)
+│   ├── start_truck_simulator.py    # GPS telemetry simulator for 6 trucks (004)
+│   ├── Deploy-OperationsAgent.ps1   # Orchestrates Foundry + Ops Agent deploy (002)
 │   ├── ingest_sample_telemetry.py   # Populate KQL with 24h sample data
 │   ├── Load-SampleData.ps1          # Load CSV master data into Lakehouse
 │   ├── Start-TelemetrySimulator.ps1 # Real-time telemetry generator
@@ -600,7 +971,13 @@ Ontology-Manuf/
 │   ├── inspect_agent.py             # Inspect deployed agent definition
 │   ├── list_items.py                # List all workspace items
 │   ├── sync_from_deployed.py        # Sync local files from deployed ontology
-│   └── validate_deployment.py       # End-to-end deployment validation
+│   ├── validate_deployment.py       # End-to-end deployment validation
+│   └── archive/                     # V2 ontology debugging scripts (historical)
+├── docs/
+│   └── diagrams/                    # Architecture diagrams (PNG + Mermaid source)
+│       ├── dependency-graph.png     # Feature dependency graph
+│       ├── ops-agent-pipeline.png   # Three-tier Operations Agent pipeline
+│       └── e2e-demo-flow.png        # E2E anomaly → business impact flow
 ├── ontologies/
 │   └── SaintGobain/                 # Sample ontology (Saint-Gobain Manufacturing)
 │       ├── config.json              # Resource IDs (auto-populated)
@@ -612,8 +989,24 @@ Ontology-Manuf/
 │       │   └── contextualizations/  # Join mappings for relationships
 │       ├── kql/                     # KQL table creation scripts
 │       ├── semantic-model/          # Power BI model.bim definition
-│       └── simulator/               # Real-time telemetry generator
+│       ├── simulator/               # Real-time telemetry generator
+│       ├── foundry-agent/           # Foundry Agent artifacts (002 + 004)
+│       │   ├── system-prompt.md     # Agent system prompt (V2: + business impact sections)
+│       │   └── knowledge/           # 10 KB articles (KB-001..KB-010)
+│       │       ├── KB-001..KB-008   # Manufacturing domain (002)
+│       │       ├── KB-009-supply-chain-impact-assessment.md  # Supply chain (004)
+│       │       └── KB-010-customer-escalation-procedures.md  # Customer escalation (004)
+│       └── ontology-v2/            # V2 ontology (004 — 11 entities, 11 relationships)
+│           ├── entity-types/        # 6 V1 + 5 V2 (Customer, SalesOrder, etc.)
+│           ├── relationships/       # 5 V1 + 6 V2 (Places, Contains, For_Product, etc.)
+│           ├── bindings/            # 11 NTS + 4 TS bindings
+│           └── contextualizations/  # 11 relationship contextualizations
 ├── tests/                           # Validation & test suites
+│   ├── quick_check.py               # Operations Agent state check (playbook, action, recipient)
+│   ├── inject_anomalies.py          # Inject test anomalies across all 4 rule types
+│   ├── test_operations_agent.py     # Verify Operations Agent item in workspace
+│   ├── test_foundry_agent.py        # Test Foundry Agent via direct REST invocation
+│   ├── test_e2e_pipeline.py         # Full E2E pipeline test
 │   ├── e2e_validation.py            # End-to-end validation
 │   ├── test_gql_query.py            # GQL query tests
 │   ├── test_graph_query.py          # Graph query tests
@@ -621,12 +1014,39 @@ Ontology-Manuf/
 │   ├── validate_semantic_model.py
 │   └── ...                          # Diagnostic & health check scripts
 ├── specs/                           # Spec-kit specifications
-│   ├── 001-ontology-e2e/            # Main feature spec
+│   ├── 001-ontology-e2e/            # Main feature spec (ontology deployment)
 │   │   ├── spec.md                  # User stories & acceptance criteria
 │   │   ├── plan.md                  # Implementation plan
 │   │   ├── tasks.md                 # Implementation tasks
 │   │   ├── quickstart.md            # Quick deployment guide
 │   │   └── contracts/               # Schema contracts (KQL tables, etc.)
+│   ├── 002-operations-agent/        # Operations Agent three-tier pipeline
+│   │   ├── spec.md                  # User stories US1-US6 + Implementation Learnings
+│   │   ├── plan.md                  # Architecture + Critical Learnings
+│   │   ├── tasks.md                 # T001-T035 (Phases 1-10)
+│   │   ├── quickstart.md            # Step-by-step E2E deployment guide
+│   │   ├── research.md              # Technology decisions & rationale
+│   │   ├── data-model.md            # Entity definitions & data flow
+│   │   └── contracts/               # Alert payload, agent API, config schemas
+│   ├── 003-rti-dashboard-simulator/ # KQL Dashboard + Telemetry Simulator
+│   │   ├── spec.md                  # Dashboard panels, simulator requirements
+│   │   ├── plan.md                  # Implementation phases
+│   │   ├── tasks.md                 # Implementation tasks
+│   │   ├── quickstart.md            # Deployment guide
+│   │   ├── research.md              # Technology decisions
+│   │   ├── data-model.md            # KQL table schemas
+│   │   └── contracts/               # Schema contracts
+│   ├── 004-sales-domain-logistics/  # Sales & Logistics domain extension
+│   │   ├── spec.md                  # US1-US11 (Ontology, Data, Agents, Dashboard, E2E)
+│   │   ├── plan.md                  # 11 phases + implementation status
+│   │   ├── tasks.md                 # T001-T075 (59/75 complete)
+│   │   ├── quickstart.md            # Deployment guide
+│   │   ├── data-model.md            # V2 entity definitions + cross-domain bridges
+│   │   ├── demo-script-data-agent.md # 24-question progressive demo (7 acts)
+│   │   ├── e2e-diagram.drawio       # Architecture diagram (draw.io)
+│   │   ├── e2e-diagram.png          # Architecture diagram (PNG)
+│   │   ├── research.md              # Technology decisions
+│   │   └── contracts/               # Schema contracts (ontology, data, agents)
 │   └── main/
 │       └── plan.md                  # Project-wide plan
 ├── .github/                         # GitHub & Copilot configuration
@@ -654,6 +1074,18 @@ All resource IDs are stored in `ontologies/[DOMAIN]/config.json`:
 | `kqlDatabase.id` | KQL Database GUID | Deploy-Infrastructure.ps1 |
 | `ontology.id` | Ontology item GUID | Deploy-OntologyModel.ps1 |
 | `semanticModel.id` | Semantic model GUID | deploy_semantic_model.py |
+| `operationsAgent.id` | Operations Agent item GUID | deploy_operations_agent.py |
+| `operationsAgent.thresholds` | Alert thresholds (temp, OEE, etc.) | Manual config |
+| `foundryAgent.projectEndpoint` | Azure AI Foundry project URL | Manual config |
+| `foundryAgent.agentId` | Foundry Agent ID | deploy_foundry_agent.py |
+| `foundryAgent.vectorStoreId` | KB articles vector store ID | deploy_foundry_agent.py |
+| `foundryAgent.fabricConnectionId` | Foundry-Fabric connection ID | Manual (portal) |
+| `ontologyV2.id` | V2 Ontology item GUID | tools/complete_v2_ontology.py |
+| `dataAgentV2.id` | V2 Data Agent item GUID | deploy_data_agent_v2.py |
+| `foundryAgentV2.agentName` | V2 Foundry Agent name | deploy_foundry_agent_v2.py |
+| `foundryAgentV2.vectorStoreId` | V2 KB vector store ID | deploy_foundry_agent_v2.py |
+| `operationsAgentV2.id` | V2 Operations Agent GUID | deploy_operations_agent_v2.py |
+| `truckSimulator.interval_seconds` | Truck GPS update interval | Manual config |
 
 ---
 
@@ -668,6 +1100,12 @@ All resource IDs are stored in `ontologies/[DOMAIN]/config.json`:
 | KQL data has quotes in IDs | Re-run `ingest_sample_telemetry.py` — never quote strings in `.ingest inline` CSV |
 | Data Agent can't find data | Verify KQL values have no embedded quotes; run `python deploy/check_timestamps.py` |
 | Agent shows stale sources | Re-run `deploy_data_agent.py` — `updateDefinition` replaces entirely |
+| **Ops Agent inactive** | Open Fabric portal → Operations Agent → click Start; verify with `python tests/quick_check.py` |
+| **Ops Agent playbook gone** | **NEVER re-run `deploy_operations_agent.py`** after portal setup — API wipes playbook. Regenerate in portal. |
+| **Empty Teams notification params** | Update instructions to explicitly map columns to parameters (e.g., "EquipmentId set to the SensorId column value") |
+| **Power Automate not triggering** | Check action connection in portal → reconnect flow; verify with `quick_check.py` |
+| **Foundry Agent not responding** | Check Foundry project endpoint URL in config.json; test directly with `python tests/test_foundry_agent.py` |
+| **No anomaly detection** | Verify KQL data has recent timestamps (within Operations Agent lookback window); use `tests/inject_anomalies.py` |
 
 ---
 
@@ -683,6 +1121,61 @@ All resource IDs are stored in `ontologies/[DOMAIN]/config.json`:
 ## 📄 License
 
 MIT License - See [LICENSE](LICENSE) for details.
+
+---
+
+## 🎬 Run the E2E Demo (After Full Deployment)
+
+Once all 4 features are deployed, run the complete demo showcasing sensor anomaly → business impact.
+
+### Pre-Demo Checklist
+
+- [ ] V1 Ontology + Data Agent deployed and published (001)
+- [ ] Operations Agent V2 running with playbook generated (004)
+- [ ] Foundry Agent V2 deployed with Fabric Data Agent tool connected (004)
+- [ ] Power Automate Flow V2 configured and ON (004)
+- [ ] Sales data ingested (5 Lakehouse tables) (004)
+- [ ] TruckTelemetry KQL table exists (004)
+
+### Demo Script
+
+**Part 1: Start truck simulator (show live fleet map)**
+```bash
+python deploy/start_truck_simulator.py --duration 600 --interval 15
+```
+Open the Fabric Geo Map tileset pointing to `TruckLatestPosition` materialized view.
+
+**Part 2: Query the Data Agent V2 (24 progressive questions)**
+
+Follow [specs/004-sales-domain-logistics/demo-script-data-agent.md](specs/004-sales-domain-logistics/demo-script-data-agent.md):
+- Acts 1-6: Manufacturing awareness → Sales queries → Cross-domain bridges
+- Act 7 (THE WOW): Sensor → Equipment → Plant → Customers → Revenue → Trucks
+
+**Part 3: Trigger E2E anomaly pipeline**
+```bash
+python tests/e2e_v2_demo.py
+```
+This injects a temperature anomaly → Operations Agent detects → Teams notification → User validates → Foundry Agent analyzes → Email with business impact (€943K, 4 customers, 4 trucks).
+
+**Part 4: Show the email**
+
+Email arrives with:
+- Manufacturing impact (equipment hierarchy, root cause, corrective actions)
+- Business impact (revenue at risk, affected customers with priority tiers)
+- Customer escalation (Platinum-tier SLA actions per KB-010)
+- Logistics impact (truck IDs, carriers, recommend Recall/Hold/Continue)
+
+### Quick Commands Reference
+
+| Action | Command |
+|--------|---------|
+| Inject temperature anomaly | `python tests/inject_anomalies.py temperature` |
+| Inject equipment fault | `python tests/inject_anomalies.py fault` |
+| Inject low OEE | `python tests/inject_anomalies.py oee` |
+| Start truck simulator | `python deploy/start_truck_simulator.py --duration 600 --interval 15` |
+| Run E2E demo test | `python tests/e2e_v2_demo.py` |
+| Run GQL test suite (24/24) | `python tests/test_v2_comprehensive.py` |
+| Test Data Agent V2 NL queries | `python tests/test_data_agent_v2.py` |
 
 ---
 

@@ -1,0 +1,25 @@
+{
+  "id": "b1000007-0000-0000-0000-000000000001",
+  "entityTypeId": "101000000000005",
+  "dataBindingConfiguration": {
+    "dataBindingType": "TimeSeries",
+    "timestampColumnName": "Timestamp",
+    "propertyBindings": [
+      { "sourceColumnName": "TruckId", "targetPropertyId": "201000000000040" },
+      { "sourceColumnName": "Latitude", "targetPropertyId": "201000000000046" },
+      { "sourceColumnName": "Longitude", "targetPropertyId": "201000000000047" },
+      { "sourceColumnName": "Speed", "targetPropertyId": "201000000000048" },
+      { "sourceColumnName": "Heading", "targetPropertyId": "201000000000049" },
+      { "sourceColumnName": "TruckStatus", "targetPropertyId": "201000000000050" },
+      { "sourceColumnName": "ETA", "targetPropertyId": "201000000000051" }
+    ],
+    "sourceTableProperties": {
+      "sourceType": "KustoTable",
+      "workspaceId": "__WORKSPACE_ID__",
+      "itemId": "__EVENTHOUSE_ID__",
+      "clusterUri": "__KQL_QUERY_URI__",
+      "databaseName": "__KQL_DB_NAME__",
+      "sourceTableName": "TruckTelemetry"
+    }
+  }
+}

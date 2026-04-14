@@ -105,42 +105,68 @@ def test_operations_agent():
             payload = config_part.get("payload", "")
             configurations = b64_decode(payload)
             
-            # Validate goals
-            goals = configurations.get("goals", [])
-            if len(goals) >= 1:
-                print(f"      ✓ Goals: {len(goals)} objectives defined")
+            # Handle nested configuration wrapper (deployed schema)
+            # or flat format (if Fabric platform flattens it)
+            inner = configurations.get("configuration", configurations)
+            
+            # Validate goals (string newline-separated or list)
+            goals = inner.get("goals", "")
+            if isinstance(goals, str):
+                goals_present = len(goals.strip()) > 0
+                goal_count = len([g for g in goals.split("\n") if g.strip()]) if goals_present else 0
+            else:
+                goals_present = len(goals) > 0
+                goal_count = len(goals)
+            if goals_present:
+                print(f"      ✓ Goals: {goal_count} objectives defined")
                 results.append(("Goals defined", True))
             else:
                 print("      ✗ No goals defined")
                 results.append(("Goals defined", False))
             
-            # Validate dataSources
-            data_sources = configurations.get("dataSources", [])
-            if len(data_sources) == 1 and data_sources[0].get("type") == "KustoDatabase":
-                print(f"      ✓ Data source: KustoDatabase ({data_sources[0].get('databaseId')[:8]}...)")
+            # Validate dataSources (dict-keyed or list)
+            data_sources = inner.get("dataSources", {})
+            if isinstance(data_sources, dict):
+                ds_list = list(data_sources.values())
+            else:
+                ds_list = data_sources
+            has_kusto = any(ds.get("type") == "KustoDatabase" for ds in ds_list)
+            if ds_list and has_kusto:
+                ds_id = ds_list[0].get("id", ds_list[0].get("databaseId", ""))
+                print(f"      ✓ Data source: KustoDatabase ({ds_id[:8]}...)")
                 results.append(("Data source", True))
             else:
                 print("      ✗ Invalid dataSources configuration")
                 results.append(("Data source", False))
             
-            # Validate actions
-            actions = configurations.get("actions", [])
-            if len(actions) >= 1 and actions[0].get("kind") == "PowerAutomateAction":
-                params = actions[0].get("parameters", {})
+            # Validate actions (dict-keyed or list)
+            actions = inner.get("actions", {})
+            if isinstance(actions, dict):
+                act_list = list(actions.values())
+            else:
+                act_list = actions
+            pa_action = next((a for a in act_list if a.get("kind") == "PowerAutomateAction"), None)
+            if pa_action:
+                params = pa_action.get("parameters", [])
+                if isinstance(params, list):
+                    param_names = [p.get("name", "") for p in params]
+                else:
+                    param_names = list(params.keys())
                 expected_params = ["EquipmentId", "AnomalyType", "Value", "Threshold", "Severity"]
-                has_all_params = all(p in params for p in expected_params)
+                has_all_params = all(p in param_names for p in expected_params)
                 if has_all_params:
-                    print(f"      ✓ Action: PowerAutomateAction with 5 parameters")
+                    print(f"      ✓ Action: PowerAutomateAction with {len(expected_params)} parameters")
                     results.append(("Action parameters", True))
                 else:
-                    print(f"      ✗ Missing action parameters")
+                    missing = [p for p in expected_params if p not in param_names]
+                    print(f"      ✗ Missing action parameters: {missing}")
                     results.append(("Action parameters", False))
             else:
-                print("      ✗ Invalid actions configuration")
+                print("      ✗ No PowerAutomateAction found")
                 results.append(("Action parameters", False))
             
             # Validate thresholds in instructions
-            instructions = configurations.get("instructions", "")
+            instructions = inner.get("instructions", "")
             thresholds = get_thresholds_with_defaults(config)
             
             threshold_checks = [
@@ -159,6 +185,21 @@ def test_operations_agent():
                     all_thresholds_present = False
             
             results.append(("Thresholds in instructions", all_thresholds_present))
+            
+            # Check shouldRun
+            should_run = configurations.get("shouldRun", False)
+            if should_run:
+                print(f"      ✓ Agent is active (shouldRun=true)")
+            else:
+                print(f"      ⚠ Agent is paused (shouldRun=false)")
+            
+            # Check playbook
+            playbook = configurations.get("playbook", "")
+            if playbook:
+                pb_size = len(json.dumps(playbook)) if isinstance(playbook, dict) else len(str(playbook))
+                print(f"      ✓ Playbook generated ({pb_size} chars)")
+            else:
+                print(f"      ⚠ No playbook yet (agent needs to generate one)")
             
     except Exception as e:
         print(f"      ✗ Failed to validate definition: {e}")

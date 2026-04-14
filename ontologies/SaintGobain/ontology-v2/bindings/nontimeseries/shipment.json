@@ -1,0 +1,26 @@
+{
+  "id": "a1000007-0000-0000-0000-000000000004",
+  "entityTypeId": "101000000000004",
+  "dataBindingConfiguration": {
+    "dataBindingType": "NonTimeSeries",
+    "propertyBindings": [
+      { "sourceColumnName": "ShipmentId", "targetPropertyId": "201000000000030" },
+      { "sourceColumnName": "OrderId", "targetPropertyId": "201000000000031" },
+      { "sourceColumnName": "TruckId", "targetPropertyId": "201000000000032" },
+      { "sourceColumnName": "OriginPlantId", "targetPropertyId": "201000000000033" },
+      { "sourceColumnName": "DestinationCity", "targetPropertyId": "201000000000034" },
+      { "sourceColumnName": "DestinationCountry", "targetPropertyId": "201000000000035" },
+      { "sourceColumnName": "ShipDate", "targetPropertyId": "201000000000036" },
+      { "sourceColumnName": "EstDeliveryDate", "targetPropertyId": "201000000000037" },
+      { "sourceColumnName": "Status", "targetPropertyId": "201000000000038" },
+      { "sourceColumnName": "TrackingNumber", "targetPropertyId": "201000000000039" }
+    ],
+    "sourceTableProperties": {
+      "sourceType": "LakehouseTable",
+      "workspaceId": "__WORKSPACE_ID__",
+      "itemId": "__LAKEHOUSE_ID__",
+      "sourceTableName": "FACT_SHIPMENT",
+      "sourceSchema": "dbo"
+    }
+  }
+}

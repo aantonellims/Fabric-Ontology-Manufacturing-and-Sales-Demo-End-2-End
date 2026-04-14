@@ -1,0 +1,174 @@
+{
+    "$schema": "https://dataexplorer.azure.com/static/d/schema/52/dashboard.json",
+    "schema_version": "52",
+    "id": "{{dashboardId}}",
+    "title": "SG Manufacturing - Real-Time Operations",
+    "autoRefresh": {
+        "enabled": true,
+        "defaultInterval": "1m",
+        "minInterval": "30s"
+    },
+    "baseQueries": [],
+    "dataSources": [
+        {
+            "id": "{{dataSourceGuid}}",
+            "name": "SG Manufacturing Eventhouse",
+            "scopeId": "kusto",
+            "kind": "manual-kusto",
+            "clusterUri": "{{queryServiceUri}}",
+            "database": "{{databaseName}}"
+        }
+    ],
+    "pages": [
+        {
+            "id": "{{page1Guid}}",
+            "name": "Operations Overview"
+        },
+        {
+            "id": "{{page2Guid}}",
+            "name": "Alerts & Maintenance"
+        }
+    ],
+    "parameters": [
+        {
+            "kind": "duration",
+            "id": "{{paramGuid}}",
+            "displayName": "Time range",
+            "description": "",
+            "beginVariableName": "_startTime",
+            "endVariableName": "_endTime",
+            "defaultValue": {
+                "kind": "dynamic",
+                "count": 1,
+                "unit": "hours"
+            },
+            "showOnPages": {
+                "kind": "all"
+            }
+        }
+    ],
+    "queries": [
+        {
+            "id": "{{query1Guid}}",
+            "dataSource": {
+                "kind": "inline",
+                "dataSourceId": "{{dataSourceGuid}}"
+            },
+            "text": "SensorTelemetry\n| where Timestamp between (_startTime .. _endTime)\n| summarize AvgValue=avg(Value) by SensorId, bin(Timestamp, 1m)\n| order by Timestamp asc",
+            "usedVariables": ["_startTime", "_endTime"]
+        },
+        {
+            "id": "{{query2Guid}}",
+            "dataSource": {
+                "kind": "inline",
+                "dataSourceId": "{{dataSourceGuid}}"
+            },
+            "text": "EquipmentStatus\n| where Timestamp between (_startTime .. _endTime)\n| summarize arg_max(Timestamp, *) by EquipmentId\n| project EquipmentId, OperatingStatus, RunTimeMinutes, DownTimeMinutes, LastUpdate=Timestamp\n| order by EquipmentId asc",
+            "usedVariables": ["_startTime", "_endTime"]
+        },
+        {
+            "id": "{{query3Guid}}",
+            "dataSource": {
+                "kind": "inline",
+                "dataSourceId": "{{dataSourceGuid}}"
+            },
+            "text": "ProductionMetrics\n| where Timestamp between (_startTime .. _endTime)\n| summarize TotalUnits=sum(UnitCount), AvgEfficiency=avg(Efficiency), AvgCycleTime=avg(CycleTime) by LineId\n| order by LineId asc",
+            "usedVariables": ["_startTime", "_endTime"]
+        },
+        {
+            "id": "{{query4Guid}}",
+            "dataSource": {
+                "kind": "inline",
+                "dataSourceId": "{{dataSourceGuid}}"
+            },
+            "text": "Alerts\n| where Timestamp between (_startTime .. _endTime)\n| project AlertId, EntityId, EntityType, AlertType, Severity, Message, IsAcknowledged, Timestamp\n| order by Timestamp desc\n| take 25",
+            "usedVariables": ["_startTime", "_endTime"]
+        }
+    ],
+    "tiles": [
+        {
+            "id": "{{tile1Guid}}",
+            "title": "Live Sensor Telemetry",
+            "queryRef": {
+                "kind": "query",
+                "queryId": "{{query1Guid}}"
+            },
+            "layout": { "x": 0, "y": 0, "width": 12, "height": 8 },
+            "pageId": "{{page1Guid}}",
+            "visualType": "line",
+            "visualOptions": {
+                "hideLegend": false,
+                "xColumn": null,
+                "xColumnTitle": "",
+                "yColumns": null,
+                "yColumnTitle": "",
+                "yAxisMinimumValue": null,
+                "yAxisMaximumValue": null,
+                "seriesColumns": null,
+                "xAxisScale": "linear",
+                "yAxisScale": "linear",
+                "crossFilterDisabled": false,
+                "multipleYAxes": {
+                    "base": {
+                        "id": "-1",
+                        "columns": [],
+                        "label": "",
+                        "yAxisMinimumValue": null,
+                        "yAxisMaximumValue": null,
+                        "yAxisScale": "linear",
+                        "horizontalLines": []
+                    },
+                    "additional": [],
+                    "showMultiplePanels": false
+                },
+                "hideTileTitle": false
+            }
+        },
+        {
+            "id": "{{tile2Guid}}",
+            "title": "Equipment Status",
+            "queryRef": {
+                "kind": "query",
+                "queryId": "{{query2Guid}}"
+            },
+            "layout": { "x": 0, "y": 8, "width": 6, "height": 6 },
+            "pageId": "{{page1Guid}}",
+            "visualType": "table",
+            "visualOptions": {
+                "hideTileTitle": false
+            }
+        },
+        {
+            "id": "{{tile3Guid}}",
+            "title": "Production by Line",
+            "queryRef": {
+                "kind": "query",
+                "queryId": "{{query3Guid}}"
+            },
+            "layout": { "x": 6, "y": 8, "width": 6, "height": 6 },
+            "pageId": "{{page1Guid}}",
+            "visualType": "column",
+            "visualOptions": {
+                "hideLegend": false,
+                "xColumn": null,
+                "yColumns": null,
+                "seriesColumns": null,
+                "hideTileTitle": false
+            }
+        },
+        {
+            "id": "{{tile4Guid}}",
+            "title": "Recent Alerts",
+            "queryRef": {
+                "kind": "query",
+                "queryId": "{{query4Guid}}"
+            },
+            "layout": { "x": 0, "y": 14, "width": 12, "height": 6 },
+            "pageId": "{{page1Guid}}",
+            "visualType": "table",
+            "visualOptions": {
+                "hideTileTitle": false
+            }
+        }
+    ]
+}

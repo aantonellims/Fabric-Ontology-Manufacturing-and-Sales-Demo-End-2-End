@@ -1,11 +1,14 @@
 # Implementation Plan: Fabric Operations Agent → Power Automate → Microsoft Foundry Agent
 
-**Branch**: `002-operations-agent` | **Date**: 2026-04-08 | **Spec**: [spec.md](spec.md)
+**Branch**: `002-operations-agent` | **Date**: 2026-04-08 | **Updated**: 2026-04-10 | **Spec**: [spec.md](spec.md)
 **Input**: Feature specification from `/specs/002-operations-agent/spec.md`
+**Status**: **Implemented & Demo-Validated** (2026-04-10)
 
 ## Summary
 
 Deploy a three-tier agentic pipeline on top of the existing 001-ontology-e2e deployment: (1) a **Fabric Operations Agent** (native RTI item) that monitors KQL telemetry and triggers actions, (2) a **Power Automate flow** that bridges the Operations Agent to the Foundry Agent via a single synchronous REST call, and (3) a **Microsoft Foundry Agent** (prompt agent) with two native tools — `fabric_dataagent_preview` (connecting to the existing Fabric Data Agent from 001) and `file_search` (a knowledge index with 8 KB articles). No Azure Function wrapper, no custom tool handlers, no invoke loop.
+
+> **Validated**: Full E2E pipeline tested 2026-04-10. Operations Agent (4 playbook rules) → Power Automate → Foundry Agent (with Data Agent + KB search) → structured analysis response. Foundry Agent successfully resolves ontology hierarchy via Data Agent tool (e.g., SG-SN-003 → Float Bath → Float Line 1 → Aachen plant).
 
 ## Technical Context
 
@@ -157,3 +160,39 @@ KQL Telemetry ──► Fabric Ops Agent ──► Power Automate ──► Foun
                                                     Power Automate
                                                     (optional: Teams post, incident log)
 ```
+
+## Critical Implementation Learnings (2026-04-10)
+
+### ⚠️ DO NOT re-deploy Operations Agent via API after portal setup
+
+The Fabric REST API `updateDefinition` call **wipes the playbook, action connection, recipient, and shouldRun state**. The playbook (auto-generated rules) and action connections are internal state managed by the portal — they cannot be set via the API definition.
+
+**Impact**: After an API re-deploy, you must manually:
+1. Paste instructions in the portal
+2. Click "Generate Playbook"
+3. Reconnect the Power Automate flow
+4. Set the recipient
+5. Start the agent
+
+**Recommendation**: Use `deploy/deploy_operations_agent.py` only for **initial creation**. All subsequent updates should be done in the Fabric portal.
+
+### Power Automate Parameter Mapping
+
+- Parameters in `triggerBody()?['inputFields']` — not top-level
+- Operations Agent instructions must explicitly state column-to-parameter mapping (e.g., "EquipmentId set to the SensorId column value")
+- Without explicit mapping, the playbook sends empty parameter values
+
+### Foundry Agent Capabilities (Validated)
+
+- `fabric_dataagent_preview` resolves full ontology hierarchy: Sensor → Equipment → Line → Plant
+- Example trace: SG-SN-003 → Tin Level → Float Bath (SG-EQ-001) → Float Line 1 → Aachen Flat Glass
+- Sibling sensor resolution may hit query complexity limits (partial results)
+- System prompt includes Equipment Downtime Cost Reference (€/hr) and cascading failure detection
+- 8 KB articles in vector store, all indexed and searchable
+
+### Testing Best Practices
+
+- Always use ontology-valid IDs: SG-SN-001 to SG-SN-020, SG-EQ-001 to SG-EQ-018
+- Use `tests/inject_anomalies.py` for reproducible anomaly injection
+- Use `tests/quick_check.py` to verify agent state before/after changes
+- Operations Agent evaluation cycle: 1-5 minutes from data ingestion to action trigger

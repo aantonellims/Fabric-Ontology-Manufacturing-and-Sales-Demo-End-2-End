@@ -1,0 +1,75 @@
+graph LR
+    subgraph SRC["Source Systems"]
+        direction TB
+        IOT["IoT Sensors"]
+        ERP["ERP / CRM"]
+        TMS["Fleet TMS"]
+    end
+
+    subgraph STORE["Fabric Data Layer"]
+        direction TB
+        KQL["Eventhouse\nTime-series"]
+        LH["Lakehouse\nSales and Mfg tables"]
+    end
+
+    subgraph MODEL["Fabric Model Layer"]
+        direction TB
+        ONT["Ontology\nKnowledge Graph\n11 entities"]
+        SM["Semantic Model\n- optional -"]
+    end
+
+    subgraph AGENTS["Fabric Agents"]
+        direction TB
+        OPS["Operations Agent\nAnomaly detection"]
+        DA["Data Agent\nNL to GQL"]
+    end
+
+    subgraph USRBOX["User"]
+        USR["Operations Manager\nValidates alert\nQueries Data Agent"]
+    end
+
+    subgraph AI["Azure AI Foundry"]
+        FA["Foundry Agent\nBusiness impact\n+ 10 KB articles"]
+    end
+
+    subgraph OUT["Actions"]
+        direction TB
+        EMAIL["Email Alert\n943K EUR at risk\n4 customers\n4 trucks"]
+        AUTO["Workflow Automation\n- optional -"]
+    end
+
+    IOT --> KQL
+    ERP --> LH
+    TMS --> KQL
+    KQL --> ONT
+    LH --> ONT
+    ONT -.-> SM
+    KQL --> OPS
+    ONT --> DA
+    OPS --> USR
+    USR -->|"validates"| FA
+    USR -->|"queries"| DA
+    FA -->|"queries"| DA
+    FA --> EMAIL
+    FA -.-> AUTO
+
+    style IOT fill:#E53935,color:#fff,stroke:none
+    style ERP fill:#1565C0,color:#fff,stroke:none
+    style TMS fill:#FF9800,color:#fff,stroke:none
+    style KQL fill:#2196F3,color:#fff,stroke:none
+    style LH fill:#03A9F4,color:#fff,stroke:none
+    style ONT fill:#4CAF50,color:#fff,stroke:none
+    style SM fill:#78909C,color:#fff,stroke:none
+    style DA fill:#7B1FA2,color:#fff,stroke:none
+    style OPS fill:#F57C00,color:#fff,stroke:none
+    style USR fill:#00897B,color:#fff,stroke:none
+    style FA fill:#512DA8,color:#fff,stroke:none
+    style EMAIL fill:#B71C1C,color:#fff,stroke:none
+    style AUTO fill:#78909C,color:#fff,stroke:none
+    style SRC fill:#FFF3E0,stroke:#FF9800,stroke-width:2px
+    style STORE fill:#E3F2FD,stroke:#1976D2,stroke-width:2px
+    style MODEL fill:#E8F5E9,stroke:#388E3C,stroke-width:2px
+    style AGENTS fill:#F3E5F5,stroke:#7B1FA2,stroke-width:2px
+    style USRBOX fill:#E0F2F1,stroke:#00897B,stroke-width:2px
+    style AI fill:#EDE7F6,stroke:#512DA8,stroke-width:2px
+    style OUT fill:#FFEBEE,stroke:#B71C1C,stroke-width:2px

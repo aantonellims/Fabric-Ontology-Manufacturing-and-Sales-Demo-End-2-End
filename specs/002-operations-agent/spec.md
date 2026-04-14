@@ -2,9 +2,11 @@
 
 **Feature Branch**: `002-operations-agent`  
 **Created**: 2026-04-08  
-**Updated**: 2026-04-08  
-**Status**: Draft (revised v3)  
+**Updated**: 2026-04-10  
+**Status**: Implemented & Demo-Validated  
 **Input**: Deploy a Fabric Operations Agent (native RTI item) that monitors real-time KQL data, triggers a Power Automate flow as a custom action, which calls a Microsoft Foundry Agent (backed by the existing Fabric Data Agent for ontology/data access + a knowledge index for resolution procedures).
+
+> **Implementation Status**: All three tiers deployed and validated end-to-end on 2026-04-10. Operations Agent detects anomalies across 4 rule types (Sensor Temperature, Equipment Fault, Production Line OEE, Maintenance Status), triggers Power Automate, which invokes the Foundry Agent. The Foundry Agent successfully queries the Fabric Data Agent for ontology hierarchy resolution (e.g., SG-SN-003 → Float Bath → Float Line 1 → Saint-Gobain Aachen Flat Glass) and searches KB articles for resolution procedures.
 
 ## Architecture Overview
 
@@ -12,13 +14,13 @@ This feature adds a **three-tier agentic pipeline** on top of the existing 001-o
 
 1. **Fabric Operations Agent** (native Fabric RTI item): A dedicated Fabric item (`type: OperationsAgent`) configured with business goals, monitoring instructions, and a KQL database data source. The agent autonomously monitors telemetry data in the Eventhouse, generates a playbook of rules/conditions (an internal operational plan from goals/instructions), and decides when to trigger actions. It communicates proactively via Microsoft Teams.
 
-2. **Power Automate Flow** (custom action): When the Operations Agent detects an anomaly and decides to act, it invokes a `PowerAutomateAction` — a custom action wired to a Power Automate flow. The flow receives alert parameters (equipment ID, anomaly type, severity, metric values) and calls the Foundry Agent via the Foundry REST API (`POST /openai/v1/responses`).
+2. **Power Automate Flow** (custom action): When the Operations Agent detects an anomaly and decides to act, it invokes a `PowerAutomateAction` — a custom action wired to a Power Automate flow. The flow receives 5 alert parameters (`EquipmentId`, `AnomalyType`, `Value`, `Threshold`, `Severity` — accessed via `triggerBody()?['inputFields']`) and calls the Foundry Agent using the native **Invoke Agent** action (Azure AI Foundry connector). The flow then captures the agent's response in an `AgentOutput` variable, loops over output items, and sends an email with the structured analysis.
 
 3. **Microsoft Foundry Agent** (multi-system intelligent agent): A prompt agent deployed in Azure AI Foundry with two tool integrations:
    - **Fabric Data Agent tool** (`fabric_dataagent_preview`): Connects to the **existing Fabric Data Agent** (deployed in 001-ontology-e2e) — the same agent that already knows the ontology, KQL telemetry tables, and semantic model. No custom tool handlers needed — the Foundry Agent delegates data queries to the Fabric Data Agent natively.
    - **File search tool** (`file_search`): A knowledge index containing 8 KB articles with equipment-specific resolution procedures, root cause checklists, and historical incident data.
 
-**Why no Azure Function wrapper?** The Foundry REST API `/openai/v1/responses` is a **single synchronous HTTP call** — Power Automate sends the alert as input, and receives the full agent response in one round-trip. The Fabric Data Agent tool is handled server-side by Foundry — no custom invoke loop or tool handler code needed.
+**Why no Azure Function wrapper?** Power Automate uses the native **Invoke Agent** connector to call the Foundry Agent directly — a single synchronous call. The Fabric Data Agent tool is handled server-side by Foundry — no custom invoke loop or tool handler code needed.
 
 **Relationship to 001-ontology-e2e**: Additive — the Foundry Agent uses the **existing Fabric Data Agent** (SG_ManufacturingAgent) as its data access layer. The Data Agent already has ontology-only data source with GQL, KQL, and semantic model access.
 
@@ -97,10 +99,10 @@ As a manufacturing operations engineer, I can configure a Power Automate flow th
 **Acceptance Scenarios**:
 
 1. **Given** the Operations Agent action is of `kind: "PowerAutomateAction"`, **When** I configure the custom action in Fabric, **Then** the connection string links to a Power Automate flow with the Fabric Activator trigger connector.
-2. **Given** the flow is created, **Then** it accepts these dynamic parameters from the Operations Agent: `EquipmentId` (string), `AnomalyType` (string), `Value` (number), `Threshold` (number), `Severity` (string: low/medium/high/critical).
-3. **Given** the flow receives parameters, **When** it executes, **Then** it calls the Foundry Agent via an HTTP POST to the Foundry REST API (`POST {projectEndpoint}/openai/v1/responses`) with the alert parameters formatted as the `input` field, the agent name in `agent_reference`, and `tool_choice: "auto"`.
-4. **Given** the Foundry Agent returns a response, **Then** the flow can optionally log the response or trigger a follow-up action (e.g., post to Teams channel, create a Planner task).
-5. **Given** the Foundry Agent is unreachable, **When** the flow attempts the HTTP call, **Then** Power Automate's built-in retry policy handles retries (configurable).
+2. **Given** the flow is created, **Then** it accepts these dynamic parameters from the Operations Agent (via `triggerBody()?['inputFields']`): `EquipmentId` (string), `AnomalyType` (string), `Value` (string), `Threshold` (string), `Severity` (string: low/medium/high/critical). **Note**: These parameters must be explicitly defined in the Operations Agent's action definition in the portal.
+3. **Given** the flow receives parameters, **When** it executes, **Then** it calls the Foundry Agent using the native **Invoke Agent** action (Azure AI Foundry connector) with the alert parameters formatted as a natural-language prompt input and the agent name `SG-FoundryAgent`.
+4. **Given** the Foundry Agent returns a response, **Then** the flow captures it in an `AgentOutput` variable, loops over output items via **Apply to each**, checks a **Condition** for non-empty content, and sends an **email (V2)** with the analysis in the True branch.
+5. **Given** the Foundry Agent is unreachable, **When** the flow attempts the Invoke Agent call, **Then** Power Automate's built-in retry policy handles retries (configurable).
 6. **Given** the flow is set up, **Then** the Power Automate connection string is documented in `config.json` under `operationsAgent.powerAutomateConnectionString` for reference.
 
 ---
@@ -210,9 +212,9 @@ As a plant manager, I want the Foundry Agent to not just analyze alerts but also
 
 #### Power Automate Integration (Bridge Layer)
 
-- **FR-005**: A Power Automate flow MUST be created with the Fabric Activator trigger connector, accepting the Operations Agent's action parameters.
-- **FR-006**: The Power Automate flow MUST call the Foundry Agent via the Foundry REST API (`POST {projectEndpoint}/openai/v1/responses`) with the alert context as `input`, the agent name in `agent_reference`, and `tool_choice: "auto"`.
-- **FR-007**: The Power Automate flow MUST handle errors gracefully — configuring HTTP action retry policies and logging failures without blocking the Operations Agent's monitoring loop.
+- **FR-005**: A Power Automate flow MUST be created with the **"When an activator rule is triggered"** trigger (Fabric Activator connector), accepting the Operations Agent's 5 action parameters: EquipmentId, AnomalyType, Value, Threshold, Severity (all strings, accessed via `triggerBody()?['inputFields']`).
+- **FR-006**: The Power Automate flow MUST call the Foundry Agent using the native **Invoke Agent** action (Azure AI Foundry connector), selecting `SG-FoundryAgent` and passing the alert parameters formatted as a natural-language input prompt. The flow then captures the response in an `AgentOutput` variable, loops via **Apply to each** with a **Condition** check, and sends an **email (V2)** with the Foundry Agent's structured analysis.
+- **FR-007**: The Power Automate flow MUST handle errors gracefully — configuring retry policies and logging failures without blocking the Operations Agent's monitoring loop.
 
 #### Foundry Agent (Intelligent Response Layer)
 
@@ -238,7 +240,7 @@ As a plant manager, I want the Foundry Agent to not just analyze alerts but also
 ### Key Entities
 
 - **OperationsAgent**: Fabric RTI item — `Configurations.json` with goals, instructions, dataSources (KustoDatabase), actions (PowerAutomateAction), playbook, shouldRun state.
-- **PowerAutomateFlow**: The bridge — Fabric Activator trigger connector → HTTP POST to Foundry REST API → optional follow-up actions.
+- **PowerAutomateFlow**: The bridge — Fabric Activator trigger ("When an activator rule is triggered") → Invoke Agent (AI Foundry connector, `SG-FoundryAgent`) → AgentOutput variable → Apply to each → Condition → Send email (V2).
 - **FoundryAgent**: Azure AI Foundry prompt agent — system prompt, `fabric_dataagent_preview` tool (connected to existing Fabric Data Agent), `file_search` tool (KB articles knowledge index), manufacturing domain context.
 - **FabricDataAgent**: The existing Data Agent from 001 (SG_ManufacturingAgent) — already configured with ontology-only data source, GQL, KQL, and semantic model access. Used by the Foundry Agent as a native tool.
 - **AlertPayload**: Parameters passed through the chain — EquipmentId, AnomalyType, Value, Threshold, Severity, Timestamp.
@@ -257,6 +259,60 @@ As a plant manager, I want the Foundry Agent to not just analyze alerts but also
 - **SC-007**: Re-running full deployment on an existing environment completes without errors (idempotent).
 - **SC-008**: Operations Agent sends Teams notifications via the Fabric Operations Agent Teams app when anomalies are detected.
 - **SC-009**: Foundry Agent cites relevant KB articles in its responses when handling equipment-specific anomalies.
+
+## Implementation Learnings (2026-04-10)
+
+Key findings from the end-to-end implementation and validation:
+
+### Critical: Operations Agent API Deploy is Destructive
+
+**DO NOT re-deploy the Operations Agent via `deploy/deploy_operations_agent.py` after portal setup is done.** The Fabric REST API `updateDefinition` call **wipes the playbook, action connection, recipient, and shouldRun state**. After the initial script deploy:
+1. Open the Operations Agent in Fabric Portal
+2. Paste/update the instructions manually
+3. Click "Generate Playbook" to create rules
+4. Reconnect the Power Automate flow action
+5. Set the recipient
+6. Start the agent
+
+If you accidentally re-deploy via API, you must repeat steps 1-6.
+
+### Power Automate Parameter Mapping
+
+- Parameters are accessed via `triggerBody()?['inputFields']` in Power Automate expressions
+- The Operations Agent instructions must explicitly state column-to-parameter mapping: "EquipmentId set to the SensorId column value, Value set to the Value column value"
+- Without explicit mapping, the playbook sends empty parameter values
+
+### Operations Agent Playbook
+
+- The Operations Agent auto-generates a playbook from the natural-language instructions
+- The playbook contains "RuleDefinitions" — each rule maps to a KQL query condition
+- Successfully generated 4 rules: Sensor Temperature, Equipment Fault, Production Line OEE, Maintenance Status
+- The playbook is an internal artifact; it cannot be set via the API definition
+
+### Foundry Agent Data Agent Tool
+
+- The `fabric_dataagent_preview` tool successfully resolves the full ontology hierarchy
+- Example trace: SG-SN-003 → Tin Level sensor → Float Bath (SG-EQ-001) → Float Line 1 (SG-LN-001) → Saint-Gobain Aachen Flat Glass (SG-PLT-001)
+- Sibling sensor/equipment resolution may be limited by query complexity — the Data Agent returns what it can resolve in one round-trip
+- The Foundry Agent system prompt includes Equipment Downtime Cost Reference (€/hr by equipment) and cascading failure detection steps
+
+### Testing with Real Ontology Data
+
+When injecting test anomalies, always use sensor/equipment IDs that exist in the ontology:
+- Valid sensor IDs: SG-SN-001 through SG-SN-020 (see `ontologies/SaintGobain/data/sensors.csv`)
+- Valid equipment IDs: SG-EQ-001 through SG-EQ-018 (see `ontologies/SaintGobain/data/equipment.csv`)
+- Valid line IDs: SG-LN-001 through SG-LN-012
+- Use `tests/inject_anomalies.py` for quick anomaly injection
+
+**⚠️ Recommended sensor for temperature tests: SG-SN-015** (Autoclave Temperature on SG-EQ-008 Autoclave Unit). This sensor is confirmed to resolve correctly via the Fabric Data Agent, returning the full hierarchy: Sensor → Equipment → Line → Plant. Other sensors (SG-SN-001, SG-SN-003, SG-SN-005) may have hierarchy resolution issues due to ontology relationship traversal limitations.
+
+### KQL Table Schemas for Injection
+
+| Table | Columns | Example |
+|-------|---------|--------|
+| SensorTelemetry | SensorId, Timestamp, Value, Unit, Quality | `SG-SN-001,2026-04-10T12:00:00Z,1250,Celsius,Good` |
+| EquipmentStatus | EquipmentId, Timestamp, Status, RunHours, CycleCount | `SG-EQ-004,2026-04-10T12:00:00Z,Fault,8520.5,45230` |
+| ProductionMetrics | LineId, Timestamp, OutputUnits, DefectRate, OEE | `SG-LN-001,2026-04-10T12:00:00Z,320,4.2,48.0` |
 
 ## Assumptions
 
